@@ -20,7 +20,7 @@ badge vs. green "KVM live").
 ```sh
 pip install -r requirements.txt
 FREEHV_BACKEND=mock python3 app.py
-# open http://localhost:5050
+# open https://localhost:5443
 ```
 
 You can create, start, stop, and delete simulated VMs immediately — great for

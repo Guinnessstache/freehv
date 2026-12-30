@@ -15,7 +15,7 @@ sudo ./setup.sh
 This installs qemu-kvm + libvirt + the FreeHV daemon, deploys it to
 `/opt/freehv`, sets up the storage dirs and default network, and enables the
 `freehv-manager` service. When it finishes, the console is at
-`http://<host>:5050`. Grab the initial admin password:
+`https://<host>:5443`. Grab the initial admin password:
 
 ```sh
 journalctl -u freehv-manager | grep 'Initial admin password'
@@ -36,7 +36,7 @@ sudo dd if=freehv-installer.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 Boot the target from USB. It installs Debian + KVM + FreeHV unattended, then
-reboots into the appliance with the console on `:5050`.
+reboots into the appliance with the console on `:5443`.
 
 ### What the build does
 
@@ -88,7 +88,7 @@ provisions. You can watch it:
 journalctl -u freehv-firstboot -f
 ```
 
-When it completes, `freehv-manager` will be running on `:5050`.
+When it completes, `freehv-manager` will be running on `:5443`.
 
 If you ever need to (re)run provisioning manually on an installed box:
 

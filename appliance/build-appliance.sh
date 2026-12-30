@@ -130,7 +130,7 @@ cat <<EOF
 
   Boot the target machine from the USB. It will install Debian + KVM + FreeHV
   unattended, then reboot into the appliance. The FreeHV console will be at
-      http://<appliance-ip>:5050
+      https://<appliance-ip>:5443
   Get the initial admin password on the appliance with:
       journalctl -u freehv-manager | grep 'Initial admin password'
 

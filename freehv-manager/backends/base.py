@@ -22,6 +22,9 @@ class VM:
     disk_gb: int | None = None
     vnc_port: int | None = None
     has_cdrom: bool = False    # True if install media is currently attached
+    snapshots: int = 0
+    autostart: bool = False    # start when the host boots
+    cpu_mode: str = "host"     # "host" | "compatible" | "pinned" (see set_cpu_mode)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -84,6 +87,42 @@ class HostInfo:
         return asdict(self)
 
 
+@dataclass
+class Snapshot:
+    name: str
+    description: str
+    created: int          # unix time
+    with_memory: bool     # taken while running; reverting resumes the VM
+    parent: str | None = None
+    current: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class MigrationCheck:
+    level: str            # "ok" | "warn" | "block"
+    text: str
+    fix: str | None = None   # "eject-iso" | "cpu-host" | "cpu-compatible"
+
+
+@dataclass
+class MigrationPlan:
+    mode: str             # "live" | "cold"
+    ok: bool
+    shared_storage: bool
+    checks: List[MigrationCheck]
+    # Totals, so several moves can be checked together.
+    memory_mb: int = 0
+    free_memory_mb: int = 0
+    copy_bytes: int = 0
+    free_bytes: int = 0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
 class Backend(ABC):
     """Operations the management daemon needs from a hypervisor."""
 
@@ -96,7 +135,8 @@ class Backend(ABC):
     @abstractmethod
     def create_vm(self, name: str, memory_mb: int, vcpus: int,
                   disk_gb: int, iso_path: str | None,
-                  pool: str | None = None, network: str | None = None) -> VM: ...
+                  pool: str | None = None, network: str | None = None,
+                  cpu_mode: str = "host") -> VM: ...
 
     @abstractmethod
     def start_vm(self, name: str) -> None: ...
@@ -156,6 +196,71 @@ class Backend(ABC):
     def eject_iso(self, name: str) -> None:
         """Detach install media from a VM and set it to boot from disk.
         Lets a freshly-installed guest boot the OS instead of the installer."""
+
+    @abstractmethod
+    def set_cpu_mode(self, name: str, mode: str) -> bool:
+        """Choose the CPU the guest sees. "host" exposes this host's CPU;
+        "compatible" a baseline any recent Intel/AMD host can provide.
+        Returns True if the VM must be powered off and on to pick it up."""
+
+    @abstractmethod
+    def set_autostart(self, name: str, on: bool) -> None:
+        """Start this VM automatically when the host boots."""
+
+    # --- snapshots -------------------------------------------------------
+    # `job` is a jobs.Job, used to report progress. The slow calls below run
+    # on a job thread and return a one-line result.
+    @abstractmethod
+    def list_snapshots(self, name: str) -> "List[Snapshot]": ...
+
+    @abstractmethod
+    def create_snapshot(self, name: str, snap: str, description: str,
+                        job) -> str: ...
+
+    @abstractmethod
+    def revert_snapshot(self, name: str, snap: str, job) -> str: ...
+
+    @abstractmethod
+    def delete_snapshot(self, name: str, snap: str, job) -> str: ...
+
+    # --- hosts & migration -----------------------------------------------
+    @abstractmethod
+    def host_id(self) -> str:
+        """UUID that identifies this host to others."""
+
+    @abstractmethod
+    def peer_status(self, address: str, uri: str) -> dict: ...
+
+    @abstractmethod
+    def plan_migration(self, name: str, address: str,
+                       uri: str) -> "MigrationPlan":
+        """Check, without changing anything, whether a VM can move."""
+
+    @abstractmethod
+    def migrate_vm(self, name: str, address: str, uri: str, job) -> str: ...
+
+    # --- troubleshooting -------------------------------------------------
+    @abstractmethod
+    def vm_details(self, name: str) -> str:
+        """Readable dump of a VM's state and configuration, no secrets."""
+
+    @abstractmethod
+    def screenshot(self, name: str) -> bytes:
+        """What a running VM's display shows, as PNG."""
+
+    @abstractmethod
+    def start_network(self, name: str) -> None: ...
+
+    @abstractmethod
+    def start_pool(self, name: str) -> None: ...
+
+    @abstractmethod
+    def fix_storage_permissions(self) -> None:
+        """Let the QEMU user into FreeHV's disk and ISO folders."""
+
+    @abstractmethod
+    def create_lan_network(self) -> str:
+        """Create a network that puts VMs directly on the physical LAN."""
 
 
 class BackendError(Exception):

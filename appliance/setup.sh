@@ -4,7 +4,7 @@
 #
 # Turns a fresh Debian/Ubuntu system into a FreeHV hypervisor appliance:
 # installs KVM + libvirt + the management daemon, deploys it to /opt/freehv,
-# and enables the systemd service so the console comes up on boot at :5050.
+# and enables the systemd service so the console comes up on boot at :5443.
 #
 # Two ways it runs:
 #   sudo ./setup.sh              normal: install + enable + start now
@@ -111,7 +111,8 @@ REQUIRED=(
   libvirt-daemon-system libvirt-clients
   python3 python3-libvirt python3-flask python3-pip
   bridge-utils dnsmasq-base
-  git curl
+  git curl openssl
+  openssh-server openssh-client   # host-to-host migration runs over SSH
 )
 apt-get install -y "${REQUIRED[@]}"
 
@@ -166,6 +167,16 @@ fi
 # Storage dirs with correct QEMU ownership (libvirt user now exists post-install)
 setup_storage_dirs
 
+# Give each appliance its own name. The installer calls every box "freehv", and
+# libvirt refuses to migrate VMs between two hosts with the same name.
+if [[ "$(hostname -s)" == "freehv" ]]; then
+  NEW_NAME="freehv-$(cut -c1-4 /etc/machine-id)"
+  log "Naming this host $NEW_NAME…"
+  if hostnamectl set-hostname "$NEW_NAME"; then
+    sed -i -E "s/^(127\.0\.1\.1[[:space:]]).*\bfreehv\b.*/\1$NEW_NAME/" /etc/hosts
+  fi
+fi
+
 # --- 3. systemd service ---------------------------------------------------
 log "Installing systemd service…"
 install -m 0644 "$DEST/freehv-manager/freehv-manager.service" \
@@ -187,7 +198,7 @@ cat <<EOF
 
   FreeHV appliance provisioning complete.
 
-  Console:  http://<this-host>:5050
+  Console:  https://<this-host>:5443
   The initial admin password was generated on first start and written to the
   journal. Retrieve it with:
 

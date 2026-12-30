@@ -8,9 +8,11 @@ libvirt-python bindings, on a host with VT-x/AMD-V.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import List
@@ -18,17 +20,42 @@ from typing import List
 from .base import (Backend, BackendError, ConsoleInfo, HostInfo, Network,
                    StoragePool, StorageVolume, VM)
 
+from diag import ppm_to_png
+
 try:
     import libvirt  # type: ignore
+    from .libvirt_migration import MigrationMixin
+    from .libvirt_snapshots import SnapshotMixin
     LIBVIRT_AVAILABLE = True
 except ImportError:
     LIBVIRT_AVAILABLE = False
+
+    class MigrationMixin: ...   # noqa: E701 -- never instantiated without libvirt
+
+    class SnapshotMixin: ...    # noqa: E701
 
 # Where guest disks and ISOs live. Override with FREEHV_DISK_DIR / FREEHV_ISO_DIR.
 DISK_DIR = Path(os.environ.get("FREEHV_DISK_DIR", "/var/lib/freehv/disks"))
 ISO_DIR = Path(os.environ.get("FREEHV_ISO_DIR", "/var/lib/freehv/isos"))
 DISK_POOL = "freehv-disks"
 ISO_POOL = "freehv-isos"
+LAN_NETWORK = "lan"
+
+# "qemu" runs guests in slow software emulation, for testing FreeHV on
+# machines without /dev/kvm. Production is always "kvm".
+DOMAIN_TYPE = os.environ.get("FREEHV_DOMAIN_TYPE", "kvm")
+
+# What CPU a guest sees. Neither includes the non-migratable TSC flag that
+# v0.1 VMs got from host-passthrough/migratable=off, which makes QEMU refuse
+# both live migration and memory snapshots.
+_CPU_XML = {
+    # This host's CPU, named precisely enough for another host to check.
+    "host": "<cpu mode='host-model' check='partial'/>",
+    # Baseline met by Intel since 2010 and AMD since 2011. Guests on it can
+    # move between dissimilar hosts of the same CPU vendor.
+    "compatible": "<cpu mode='custom' match='exact' check='partial'>"
+                  "<model fallback='forbid'>Westmere</model></cpu>",
+}
 
 # libvirt domain state code -> our vocabulary
 _STATE_MAP = {
@@ -37,7 +64,7 @@ _STATE_MAP = {
 }
 
 _DOMAIN_XML = """\
-<domain type='kvm'>
+<domain type='{domain_type}'>
   <name>{name}</name>
   <memory unit='MiB'>{memory_mb}</memory>
   <vcpu>{vcpus}</vcpu>
@@ -47,7 +74,7 @@ _DOMAIN_XML = """\
     <boot dev='hd'/>
   </os>
   <features><acpi/><apic/></features>
-  <cpu mode='host-passthrough' check='none' migratable='off'/>
+  {cpu}
   <clock offset='utc'/>
   <on_poweroff>destroy</on_poweroff>
   <on_reboot>restart</on_reboot>
@@ -87,13 +114,14 @@ _POOL_XML = """\
 """
 
 
-class LibvirtBackend(Backend):
+class LibvirtBackend(SnapshotMixin, MigrationMixin, Backend):
     def __init__(self, uri: str = "qemu:///system") -> None:
         if not LIBVIRT_AVAILABLE:
             raise BackendError("libvirt-python is not installed.")
-        self._conn = libvirt.open(uri)
-        if self._conn is None:
-            raise BackendError(f"Could not connect to libvirt at {uri}.")
+        self._uri = uri
+        self._live_conn = None
+        self._conn_lock = threading.Lock()
+        self._conn                      # connect now, so a failure is loud
         DISK_DIR.mkdir(parents=True, exist_ok=True)
         ISO_DIR.mkdir(parents=True, exist_ok=True)
         # Best-effort turnkey setup; never let it block startup.
@@ -106,6 +134,26 @@ class LibvirtBackend(Backend):
             self.ensure_default_network()
         except Exception as e:  # noqa: BLE001
             print(f"[freehv] default network setup skipped: {e}", file=sys.stderr)
+
+    @property
+    def _conn(self):
+        """The libvirt connection, reopened if libvirtd restarted (which
+        happens whenever a package update touches it)."""
+        with self._conn_lock:
+            try:
+                if self._live_conn is not None:
+                    # A real round trip. isAlive() keeps saying yes after
+                    # libvirtd dies, until some other call has failed.
+                    self._live_conn.getLibVersion()
+                    return self._live_conn
+            except libvirt.libvirtError:
+                pass
+            try:
+                self._live_conn = libvirt.open(self._uri)
+            except libvirt.libvirtError as e:
+                self._live_conn = None
+                raise BackendError(f"libvirt isn't responding: {e}")
+            return self._live_conn
 
     # --- storage helpers -------------------------------------------------
     def _ensure_pool(self, name: str, path: Path):
@@ -153,7 +201,110 @@ class LibvirtBackend(Backend):
             vcpus=info[3],
             memory_mb=info[1] // 1024,
             has_cdrom=has_cdrom,
+            snapshots=dom.snapshotNum(0),
+            autostart=bool(dom.autostart()),
+            cpu_mode=self._cpu_mode(dom),
         )
+
+    @staticmethod
+    def _cpu_pinned(dom) -> bool:
+        """True if the CPU this guest is using right now can't be saved or
+        moved (VMs created by v0.1)."""
+        cpu = ET.fromstring(dom.XMLDesc(0)).find("./cpu")
+        return (cpu is not None and cpu.get("mode") == "host-passthrough"
+                and cpu.get("migratable") == "off")
+
+    @staticmethod
+    def _cpu_pinned_message(name: str) -> str:
+        return (f"'{name}' was created with a CPU setting that blocks live "
+                "migration and memory snapshots. Change its CPU type, then "
+                "shut it down and start it again (a reboot isn't enough).")
+
+    def _cpu_mode(self, dom) -> str:
+        if self._cpu_pinned(dom):
+            return "pinned"
+        cpu = ET.fromstring(
+            dom.XMLDesc(libvirt.VIR_DOMAIN_XML_INACTIVE)).find("./cpu")
+        return ("compatible" if cpu is not None
+                and cpu.get("mode") == "custom" else "host")
+
+    def set_cpu_mode(self, name: str, mode: str) -> bool:
+        if mode not in _CPU_XML:
+            raise BackendError("Unknown CPU type.")
+        dom = self._lookup(name)
+        root = ET.fromstring(dom.XMLDesc(libvirt.VIR_DOMAIN_XML_INACTIVE
+                                         | libvirt.VIR_DOMAIN_XML_SECURE))
+        new, old = ET.fromstring(_CPU_XML[mode]), root.find("./cpu")
+        if old is None:
+            root.append(new)
+        else:
+            topology = old.find("topology")
+            if topology is not None:
+                new.append(topology)
+            root[list(root).index(old)] = new
+        try:
+            self._conn.defineXML(ET.tostring(root, encoding="unicode"))
+        except libvirt.libvirtError as e:
+            raise BackendError(f"Could not change CPU type: {e}")
+        return bool(dom.isActive())
+
+    def set_autostart(self, name: str, on: bool) -> None:
+        try:
+            self._lookup(name).setAutostart(1 if on else 0)
+        except libvirt.libvirtError as e:
+            raise BackendError(f"Could not change auto-start: {e}")
+
+    # --- disks -----------------------------------------------------------
+    @staticmethod
+    def _disk_paths(dom) -> list[str]:
+        root = ET.fromstring(dom.XMLDesc(0))
+        return [src.get("file") for src in
+                root.findall("./devices/disk[@device='disk']/source")
+                if src.get("file")]
+
+    def _disks(self, dom) -> list[dict]:
+        disks = []
+        for path in self._disk_paths(dom):
+            try:
+                # -U: read-only peek at an image a running VM has locked.
+                info = json.loads(subprocess.run(
+                    ["qemu-img", "info", "-U", "--output=json", path],
+                    check=True, capture_output=True, text=True).stdout)
+            except (OSError, subprocess.CalledProcessError, ValueError) as e:
+                raise BackendError(f"Can't read disk {path}: "
+                                   f"{getattr(e, 'stderr', None) or e}")
+            disks.append({"path": path, "format": info["format"],
+                          "capacity": info["virtual-size"],
+                          "backing": info.get("backing-filename")})
+        return disks
+
+    @staticmethod
+    def _pool_for(conn, path: Path):
+        """The directory pool on `conn` that holds `path`, if any."""
+        for p in conn.listAllStoragePools():
+            target = ET.fromstring(p.XMLDesc(0)).findtext("./target/path")
+            if target and Path(target) == path.parent:
+                return p
+        return None
+
+    @staticmethod
+    def _free_bytes(path: str) -> int:
+        st = os.statvfs(os.path.dirname(path))
+        return st.f_bavail * st.f_frsize
+
+    def _refresh_pools(self) -> None:
+        for p in self._conn.listAllStoragePools():
+            try:
+                if p.isActive():
+                    p.refresh(0)
+            except libvirt.libvirtError:
+                pass
+
+    @staticmethod
+    def _undefine_flags() -> int:
+        return (libvirt.VIR_DOMAIN_UNDEFINE_SNAPSHOTS_METADATA
+                | libvirt.VIR_DOMAIN_UNDEFINE_MANAGED_SAVE
+                | libvirt.VIR_DOMAIN_UNDEFINE_NVRAM)
 
     def _lookup(self, name: str):
         try:
@@ -164,14 +315,13 @@ class LibvirtBackend(Backend):
     # --- interface -------------------------------------------------------
     def host_info(self) -> HostInfo:
         info = self._conn.getInfo()  # [model, memMB, cpus, mhz, nodes, ...]
-        free_kib = self._conn.getFreeMemory() // 1024 // 1024
         return HostInfo(
             mode="kvm",
             hypervisor=f"{self._conn.getType()} {self._conn.getVersion()}",
             hostname=self._conn.getHostname(),
             cpus=info[2],
             memory_mb=info[1],
-            memory_free_mb=int(free_kib),
+            memory_free_mb=self._available_mb(self._conn),
             vm_count=self._conn.numOfDomains() + self._conn.numOfDefinedDomains(),
         )
 
@@ -179,7 +329,9 @@ class LibvirtBackend(Backend):
         return [self._vm_from_domain(d) for d in self._conn.listAllDomains()]
 
     def create_vm(self, name, memory_mb, vcpus, disk_gb, iso_path,
-                  pool=None, network=None) -> VM:
+                  pool=None, network=None, cpu_mode="host") -> VM:
+        if cpu_mode not in _CPU_XML:
+            raise BackendError("Unknown CPU type.")
         pool = pool or DISK_POOL
         # Never place a VM disk in the ISO pool — that's for install media only.
         if pool == ISO_POOL:
@@ -206,6 +358,7 @@ class LibvirtBackend(Backend):
         xml = _DOMAIN_XML.format(
             name=name, memory_mb=memory_mb, vcpus=vcpus,
             disk_path=disk_path, cdrom=cdrom, network=network,
+            cpu=_CPU_XML[cpu_mode], domain_type=DOMAIN_TYPE,
         )
         try:
             dom = self._conn.defineXML(xml)
@@ -244,12 +397,17 @@ class LibvirtBackend(Backend):
                 dom.destroy()
         except libvirt.libvirtError:
             pass
-        if delete_disk:
-            (DISK_DIR / f"{name}.qcow2").unlink(missing_ok=True)
+        paths = self._disk_paths(dom)
         try:
-            dom.undefine()
+            dom.undefineFlags(self._undefine_flags())
         except libvirt.libvirtError as e:
             raise BackendError(str(e))
+        # Only once the VM is really gone, and only files in its pools.
+        if delete_disk:
+            for path in paths:
+                if self._pool_for(self._conn, Path(path)) is not None:
+                    Path(path).unlink(missing_ok=True)
+            self._refresh_pools()
 
     def console_info(self, name) -> ConsoleInfo:
         dom = self._lookup(name)
@@ -335,6 +493,128 @@ class LibvirtBackend(Backend):
         if not net.autostart():
             net.setAutostart(True)
 
+    # --- troubleshooting -------------------------------------------------
+    def vm_details(self, name: str) -> str:
+        dom = self._lookup(name)
+        state, reason = dom.state()
+        out = [f"State: {_STATE_MAP.get(state, state)} (libvirt state {state}, "
+               f"reason {reason})", f"Auto-start: {bool(dom.autostart())}"]
+        for s in self.list_snapshots(name):
+            out.append(f"Snapshot: {s.name}, "
+                       f"{'with memory' if s.with_memory else 'disk only'}")
+        for path in self._disk_paths(dom):
+            try:
+                st = os.stat(path)
+                out.append(f"Disk {path}: {st.st_size / 1e9:.2f} GB file, "
+                           f"owner uid {st.st_uid}, mode {st.st_mode & 0o777:o}")
+            except OSError as e:
+                out.append(f"Disk {path}: {e.strerror}")
+        if dom.isActive():
+            try:
+                bad = {k: v[2] for k, v in dom.diskErrors().items()}
+                out.append(f"Disk I/O errors: {bad or 'none'}")
+            except (libvirt.libvirtError, AttributeError, IndexError):
+                pass
+        # Without VIR_DOMAIN_XML_SECURE libvirt leaves passwords out.
+        return "\n".join(out) + "\n\nConfiguration:\n" + dom.XMLDesc(0)
+
+    def screenshot(self, name: str) -> bytes:
+        dom = self._lookup(name)
+        if not dom.isActive():
+            raise BackendError(f"'{name}' is off, so there's no screen to see.")
+        data = bytearray()
+        try:
+            stream = self._conn.newStream(0)
+            kind = dom.screenshot(stream, 0, 0)
+            stream.recvAll(lambda _s, chunk, _o: data.extend(chunk) or 0, None)
+            stream.finish()
+        except libvirt.libvirtError as e:
+            raise BackendError(f"Couldn't capture the screen: {e}")
+        if kind == "image/png":
+            return bytes(data)
+        try:
+            return ppm_to_png(bytes(data))
+        except ValueError as e:
+            raise BackendError(f"Couldn't capture the screen: {e}")
+
+    def _bring_up(self, what, start) -> None:
+        try:
+            if not what.isActive():
+                start(0)
+            what.setAutostart(True)
+        except libvirt.libvirtError as e:
+            raise BackendError(f"Couldn't start '{what.name()}': {e}")
+
+    def start_network(self, name: str) -> None:
+        try:
+            net = self._conn.networkLookupByName(name)
+        except libvirt.libvirtError:
+            raise BackendError(f"No network named '{name}'.")
+        self._bring_up(net, lambda _flags: net.create())
+
+    def start_pool(self, name: str) -> None:
+        try:
+            pool = self._conn.storagePoolLookupByName(name)
+        except libvirt.libvirtError:
+            raise BackendError(f"No storage pool named '{name}'.")
+        self._bring_up(pool, pool.create)
+
+    def fix_storage_permissions(self) -> None:
+        owner = self._qemu_owner()
+        if not owner:
+            raise BackendError("This host has no QEMU user; reinstall libvirt.")
+        try:
+            os.chmod(DISK_DIR.parent, 0o755)
+            for d in (DISK_DIR, ISO_DIR):
+                os.chown(d, *owner)
+                os.chmod(d, 0o775)
+            for iso in ISO_DIR.glob("*.iso"):
+                if not iso.is_symlink():
+                    os.chmod(iso, 0o644)
+        except OSError as e:
+            raise BackendError(f"Couldn't change permissions: {e}")
+
+    def create_lan_network(self) -> str:
+        """Define a 'lan' network on the interface holding the default route.
+
+        Uses macvtap, so the host's own network config isn't touched. The name
+        is the same on every FreeHV host, which is what lets a VM keep its LAN
+        address when it migrates. Limitation: a VM and the host it's on can't
+        talk to each other directly over it.
+        """
+        try:
+            self._conn.networkLookupByName(LAN_NETWORK)
+            raise BackendError(f"Network '{LAN_NETWORK}' already exists.")
+        except libvirt.libvirtError:
+            pass
+        try:
+            routes = json.loads(subprocess.run(
+                ["ip", "-j", "route", "show", "default"],
+                check=True, capture_output=True, text=True).stdout or "[]")
+            dev = routes[0]["dev"]
+        except (OSError, subprocess.CalledProcessError, ValueError,
+                LookupError):
+            raise BackendError("Couldn't find this host's LAN interface.")
+        sysfs = Path("/sys/class/net") / dev
+        if (sysfs / "wireless").exists():
+            raise BackendError(f"This host is on Wi-Fi ({dev}), which can't "
+                               "carry VM traffic. Use a wired connection.")
+        root = ET.Element("network")
+        ET.SubElement(root, "name").text = LAN_NETWORK
+        fwd = ET.SubElement(root, "forward", mode="bridge")
+        if (sysfs / "bridge").exists():
+            ET.SubElement(root, "bridge", name=dev)
+        else:
+            ET.SubElement(fwd, "interface", dev=dev)
+        try:
+            net = self._conn.networkDefineXML(
+                ET.tostring(root, encoding="unicode"))
+            net.setAutostart(True)
+            net.create()
+        except libvirt.libvirtError as e:
+            raise BackendError(f"Could not create LAN network: {e}")
+        return LAN_NETWORK
+
     # --- ISO media management --------------------------------------------
     def iso_dir(self) -> str:
         try:
@@ -412,43 +692,43 @@ class LibvirtBackend(Backend):
     def eject_iso(self, name: str) -> None:
         """Detach install media and make the VM boot from its disk.
 
-        We rewrite the persistent domain XML: drop the <source> from the cdrom
-        device (leaving an empty drive) and reorder <boot> so 'hd' comes first.
-        Editing the persistent config means the change survives reboots; it
-        applies on next boot, so we advise the user the VM will use it then.
+        Updates the saved config (empty drive, disk first in boot order) and,
+        if the VM is running, pulls the disc from the live drive too.
         """
         dom = self._lookup(name)
-        try:
-            root = ET.fromstring(dom.XMLDesc(0))
-        except ET.ParseError as e:
-            raise BackendError(f"Could not read domain XML: {e}")
+        if dom.isActive():
+            live = ET.fromstring(dom.XMLDesc(0))
+            for disk in live.findall("./devices/disk[@device='cdrom']"):
+                if disk.find("source") is None:
+                    continue
+                target = disk.find("target")
+                empty = ET.Element("disk", type="file", device="cdrom")
+                ET.SubElement(empty, "driver", name="qemu", type="raw")
+                ET.SubElement(empty, "target", dev=target.get("dev"),
+                              bus=target.get("bus"))
+                ET.SubElement(empty, "readonly")
+                try:
+                    dom.updateDeviceFlags(
+                        ET.tostring(empty, encoding="unicode"),
+                        libvirt.VIR_DOMAIN_DEVICE_MODIFY_LIVE
+                        | libvirt.VIR_DOMAIN_DEVICE_MODIFY_FORCE)
+                except libvirt.libvirtError as e:
+                    raise BackendError(f"Could not eject the disc: {e}")
 
-        changed = False
-        # 1. Empty the cdrom drive(s).
+        # The saved config, not the live one: that carries runtime-only detail.
+        root = ET.fromstring(dom.XMLDesc(libvirt.VIR_DOMAIN_XML_INACTIVE
+                                         | libvirt.VIR_DOMAIN_XML_SECURE))
         for disk in root.findall("./devices/disk[@device='cdrom']"):
             src = disk.find("source")
             if src is not None:
                 disk.remove(src)
-                changed = True
-
-        # 2. Make disk the primary boot device.
         os_el = root.find("./os")
         if os_el is not None:
-            boots = os_el.findall("boot")
-            had_hd_first = bool(boots) and boots[0].get("dev") == "hd"
-            for b in boots:
+            for b in os_el.findall("boot"):
                 os_el.remove(b)
-            hd = ET.SubElement(os_el, "boot"); hd.set("dev", "hd")
-            cd = ET.SubElement(os_el, "boot"); cd.set("dev", "cdrom")
-            if not had_hd_first:
-                changed = True
-
-        if not changed:
-            return  # nothing attached / already disk-first; no-op
-
-        new_xml = ET.tostring(root, encoding="unicode")
+            ET.SubElement(os_el, "boot", dev="hd")
+            ET.SubElement(os_el, "boot", dev="cdrom")
         try:
-            # Redefine the persistent domain with the updated config.
-            self._conn.defineXML(new_xml)
+            self._conn.defineXML(ET.tostring(root, encoding="unicode"))
         except libvirt.libvirtError as e:
             raise BackendError(f"Could not update VM: {e}")

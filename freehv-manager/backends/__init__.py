@@ -9,8 +9,9 @@ from __future__ import annotations
 import os
 import sys
 
-from .base import (Backend, BackendError, ConsoleInfo, HostInfo, Network,
-                   StoragePool, StorageVolume, VM)
+from .base import (Backend, BackendError, ConsoleInfo, HostInfo, MigrationCheck,
+                   MigrationPlan, Network, Snapshot, StoragePool,
+                   StorageVolume, VM)
 from .mock_backend import MockBackend
 
 
@@ -25,6 +26,8 @@ def get_backend() -> Backend:
             from .libvirt_backend import LibvirtBackend, LIBVIRT_AVAILABLE
             if LIBVIRT_AVAILABLE:
                 return LibvirtBackend()
+            if forced == "kvm":
+                raise BackendError("python3-libvirt is not installed")
         except BackendError as e:
             if forced == "kvm":
                 print(f"[freehv] KVM backend forced but unavailable: {e}",
@@ -33,6 +36,10 @@ def get_backend() -> Backend:
             print(f"[freehv] libvirt unavailable ({e}); using mock backend.",
                   file=sys.stderr)
         except Exception as e:  # noqa: BLE001 — never let backend init crash boot
+            if forced == "kvm":
+                # A real host must never show simulated VMs. Exit; systemd
+                # retries until libvirt is up.
+                raise
             print(f"[freehv] libvirt init failed ({e}); using mock backend.",
                   file=sys.stderr)
 
@@ -42,4 +49,5 @@ def get_backend() -> Backend:
 
 
 __all__ = ["get_backend", "Backend", "BackendError", "ConsoleInfo",
-           "HostInfo", "Network", "StoragePool", "StorageVolume", "VM"]
+           "HostInfo", "MigrationCheck", "MigrationPlan", "Network", "Snapshot",
+           "StoragePool", "StorageVolume", "VM"]

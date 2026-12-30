@@ -10,11 +10,14 @@ from __future__ import annotations
 import json
 import os
 import random
+import time
+import uuid
 from pathlib import Path
 from typing import List
 
-from .base import (Backend, BackendError, ConsoleInfo, HostInfo, Network,
-                   StoragePool, StorageVolume, VM)
+from .base import (Backend, BackendError, ConsoleInfo, HostInfo, MigrationCheck,
+                   MigrationPlan, Network, Snapshot, StoragePool,
+                   StorageVolume, VM)
 
 STATE_FILE = Path(os.environ.get("FREEHV_MOCK_STATE", "/tmp/freehv_mock.json"))
 
@@ -22,6 +25,8 @@ STATE_FILE = Path(os.environ.get("FREEHV_MOCK_STATE", "/tmp/freehv_mock.json"))
 class MockBackend(Backend):
     def __init__(self) -> None:
         self._vms: dict[str, dict] = {}
+        self._snaps: dict[str, list[dict]] = {}   # in memory only
+        self._lan = False
         self._load()
 
     # --- persistence -----------------------------------------------------
@@ -52,17 +57,18 @@ class MockBackend(Backend):
         )
 
     def list_vms(self) -> List[VM]:
-        return [VM(**v) for v in self._vms.values()]
+        return [VM(**{**v, "snapshots": len(self._snaps.get(n, []))})
+                for n, v in self._vms.items()]
 
     def create_vm(self, name, memory_mb, vcpus, disk_gb, iso_path,
-                  pool=None, network=None) -> VM:
+                  pool=None, network=None, cpu_mode="host") -> VM:
         if name in self._vms:
             raise BackendError(f"A VM named '{name}' already exists.")
         if not name.strip():
             raise BackendError("VM name cannot be empty.")
         vm = VM(name=name, state="stopped", vcpus=vcpus, memory_mb=memory_mb,
                 disk_gb=disk_gb, vnc_port=5900 + random.randint(1, 99),
-                has_cdrom=bool(iso_path))
+                has_cdrom=bool(iso_path), cpu_mode=cpu_mode)
         self._vms[name] = vm.to_dict()
         self._save()
         return vm
@@ -87,6 +93,7 @@ class MockBackend(Backend):
     def delete_vm(self, name, delete_disk=True) -> None:
         self._require(name)
         del self._vms[name]
+        self._snaps.pop(name, None)
         self._save()
 
     def console_info(self, name) -> ConsoleInfo:
@@ -132,7 +139,7 @@ class MockBackend(Backend):
         return [
             Network("default", active=True, bridge="virbr0", forward="nat"),
             Network("isolated", active=False, bridge="virbr1", forward="isolated"),
-        ]
+        ] + ([Network("lan", active=True, forward="bridge")] if self._lan else [])
 
     def ensure_default_network(self) -> None:
         pass  # always "up" in mock
@@ -163,3 +170,123 @@ class MockBackend(Backend):
         vm = self._require(name)
         vm["has_cdrom"] = False
         self._save()
+
+    def set_cpu_mode(self, name, mode):
+        vm = self._require(name)
+        vm["cpu_mode"] = mode
+        self._save()
+        return vm["state"] == "running"
+
+    def set_autostart(self, name, on):
+        self._require(name)["autostart"] = on
+        self._save()
+
+    def create_lan_network(self):
+        if self._lan:
+            raise BackendError("Network 'lan' already exists.")
+        self._lan = True
+        return "lan"
+
+    def vm_details(self, name):
+        return json.dumps(self._require(name), indent=2)
+
+    def screenshot(self, name):
+        raise BackendError("Screens need a real FreeHV host.")
+
+    def start_network(self, name):
+        pass
+
+    def start_pool(self, name):
+        pass
+
+    def fix_storage_permissions(self):
+        pass
+
+    # --- snapshots (simulated) -------------------------------------------
+    def list_snapshots(self, name):
+        self._require(name)
+        return [Snapshot(**{k: v for k, v in s.items() if k != "state"})
+                for s in self._snaps.get(name, [])]
+
+    def _snap(self, name, snap):
+        for s in self._snaps.get(name, []):
+            if s["name"] == snap:
+                return s
+        raise BackendError(f"'{name}' has no snapshot named '{snap}'.")
+
+    def _set_current(self, name, snap):
+        for s in self._snaps.get(name, []):
+            s["current"] = s["name"] == snap
+
+    def create_snapshot(self, name, snap, description, job):
+        vm = self._require(name)
+        snaps = self._snaps.setdefault(name, [])
+        if any(s["name"] == snap for s in snaps):
+            raise BackendError(f"'{name}' already has a snapshot named '{snap}'.")
+        job.update("saving (simulated)")
+        time.sleep(1)
+        parent = next((s["name"] for s in snaps if s["current"]), None)
+        snaps.append({"name": snap, "description": description,
+                      "created": int(time.time()),
+                      "with_memory": vm["state"] == "running",
+                      "parent": parent, "current": True, "state": vm["state"]})
+        self._set_current(name, snap)
+        return f"snapshot '{snap}' created"
+
+    def revert_snapshot(self, name, snap, job):
+        s = self._snap(name, snap)
+        job.update("reverting (simulated)")
+        time.sleep(1)
+        self._require(name)["state"] = s["state"]
+        self._set_current(name, snap)
+        self._save()
+        return f"reverted to '{snap}'"
+
+    def delete_snapshot(self, name, snap, job):
+        s = self._snap(name, snap)
+        for child in self._snaps[name]:
+            if child["parent"] == snap:
+                child["parent"] = s["parent"]
+        self._snaps[name].remove(s)
+        if s["current"] and s["parent"]:
+            self._set_current(name, s["parent"])
+        return f"snapshot '{snap}' deleted"
+
+    # --- hosts & migration (simulated) -----------------------------------
+    def host_id(self):
+        return str(uuid.uuid5(uuid.NAMESPACE_DNS, "dev-workstation"))
+
+    def peer_status(self, address, uri):
+        return {"cpus": 8, "memory_mb": 65536, "memory_free_mb": 48000,
+                "vm_count": 2, "hostname": "mock-peer"}
+
+    def plan_migration(self, name, address, uri):
+        vm = self._require(name)
+        live = vm["state"] == "running"
+        checks = [MigrationCheck("ok", "Storage: 4.2 GB to copy, 310.0 GB free "
+                                       "on the destination.")]
+        if live:
+            checks.append(MigrationCheck(
+                "warn", "Network 'default' is NAT, which is private to each "
+                "host: the VM keeps running but its open connections will "
+                "drop. Use a LAN network for an uninterrupted move."))
+            if vm.get("has_cdrom"):
+                checks.append(MigrationCheck(
+                    "block", "An ISO is attached and isn't on the "
+                    "destination. Eject it first.", "eject-iso"))
+            if self._snaps.get(name):
+                checks.append(MigrationCheck(
+                    "block", "The VM has snapshots, which can't move while "
+                    "it's running."))
+        return MigrationPlan("live" if live else "cold",
+                             all(c.level != "block" for c in checks), False,
+                             checks)
+
+    def migrate_vm(self, name, address, uri, job):
+        for i in range(20):
+            job.check_cancelled()
+            job.update(f"copying — {i * 0.21:.1f} GB of 4.2 GB", i * 5)
+            time.sleep(0.4)
+        job.commit()
+        self.delete_vm(name)
+        return "now running on mock-peer, paused for 41 ms"

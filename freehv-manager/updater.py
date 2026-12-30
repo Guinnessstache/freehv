@@ -22,7 +22,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
+import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -57,17 +58,33 @@ def current_version() -> str:
     return "unknown"
 
 
-def _latest_release_tag() -> str | None:
-    """Query GitHub for the latest release tag (no auth needed for public)."""
-    url = f"https://api.github.com/repos/{REPO}/releases/latest"
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                               "User-Agent": "FreeHV-updater"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            data = json.load(r)
-        return data.get("tag_name")
-    except Exception:
-        return None
+_cache: dict = {"tag": None, "at": 0.0}
+_cache_lock = threading.Lock()
+
+
+def _latest_release_tag(max_age: int = 900) -> str | None:
+    """Newest published release tag, pre-releases included.
+
+    /releases/latest skips pre-releases, so ask for the list. Cached: the UI
+    polls every few seconds and GitHub allows 60 anonymous calls an hour.
+    """
+    with _cache_lock:
+        if _cache["at"] and time.time() - _cache["at"] < max_age:
+            return _cache["tag"]
+        url = f"https://api.github.com/repos/{REPO}/releases?per_page=10"
+        req = urllib.request.Request(url, headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "FreeHV-updater"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                releases = [x for x in json.load(r) if not x.get("draft")]
+            _cache["tag"] = max(
+                releases, key=lambda x: x.get("published_at") or "",
+                default={}).get("tag_name")
+        except Exception:  # noqa: BLE001 -- offline or rate-limited
+            pass                    # keep the last known answer
+        _cache["at"] = time.time()
+        return _cache["tag"]
 
 
 def check() -> dict:
@@ -111,7 +128,7 @@ def apply_update() -> dict:
         if CHANNEL == "main":
             target = "origin/main"
         else:
-            target = _latest_release_tag()
+            target = _latest_release_tag(max_age=60)
             if not target:
                 return {"ok": False, "error": "No release tag to update to."}
         _run(["git", "checkout", "-f", target], cwd=INSTALL_DIR)
@@ -125,6 +142,16 @@ def apply_update() -> dict:
             "restart_required": True}
 
 
+def _newer_kernel() -> bool:
+    """Debian doesn't reliably create reboot-required, but /vmlinuz always
+    points at the kernel the next boot will use."""
+    try:
+        return not os.path.realpath("/vmlinuz", strict=True).endswith(
+            "-" + os.uname().release)
+    except OSError:
+        return False
+
+
 def system_update() -> dict:
     """Update OS packages (qemu/libvirt/kernel/etc). Separate and riskier —
     may pull a new kernel that needs a reboot. Kept out of the app update."""
@@ -132,11 +159,15 @@ def system_update() -> dict:
     try:
         _run(["apt-get", "update", "-y"], timeout=600)
         out = subprocess.run(
-            ["apt-get", "upgrade", "-y"], env=env, check=True,
+            # --with-new-pkgs: Debian ships each kernel as a new package, which
+            # a plain upgrade skips. confold: never stop to ask about configs.
+            ["apt-get", "upgrade", "-y", "--with-new-pkgs",
+             "-o", "Dpkg::Options::=--force-confdef",
+             "-o", "Dpkg::Options::=--force-confold"], env=env, check=True,
             capture_output=True, text=True, timeout=3600)
     except subprocess.CalledProcessError as e:
         return {"ok": False, "error": (e.stderr or str(e))[-500:]}
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": "system update timed out."}
-    reboot = Path("/var/run/reboot-required").exists()
+    reboot = Path("/var/run/reboot-required").exists() or _newer_kernel()
     return {"ok": True, "reboot_required": reboot, "log": out.stdout[-500:]}

@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FreeHV · console</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="/static/fonts/fonts.css" rel="stylesheet">
 <style>
   :root{
     --bg:#0a0c0f; --panel:#111519; --panel-2:#161b21; --line:#222a32;
@@ -17,6 +15,7 @@
     --sans:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   body{
     margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
     font-size:14px;line-height:1.5;
@@ -27,11 +26,11 @@
   }
   body::before{content:"";position:fixed;inset:0;pointer-events:none;
     background:radial-gradient(ellipse at 50% -10%,rgba(255,182,39,.06),transparent 60%);}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
 
   header{border-bottom:1px solid var(--line);background:rgba(10,12,15,.85);
     backdrop-filter:blur(6px);position:sticky;top:0;z-index:10}
-  .topbar{display:flex;align-items:center;gap:16px;padding:16px 20px;max-width:1080px;margin:0 auto}
+  .topbar{display:flex;align-items:center;gap:16px;padding:16px 20px;max-width:1240px;margin:0 auto}
   .logo{font-family:var(--mono);font-weight:600;font-size:18px;letter-spacing:.5px}
   .logo b{color:var(--amber)}
   .logo .v{color:var(--ink-faint);font-size:12px;margin-left:4px}
@@ -125,6 +124,64 @@
     opacity:0;transition:.25s;pointer-events:none;z-index:60}
   .toast.show{opacity:1}
   .toast.err{border-left-color:var(--red);color:var(--red)}
+  .modal{max-height:92vh;overflow-y:auto}
+  .modal.wide{width:620px}
+  .modal p{margin:0 0 14px;color:var(--ink-dim);font-size:13px}
+  .task{margin-bottom:10px}
+  .task .sub{overflow-wrap:anywhere}
+  .task.failed{border-left:3px solid var(--red)} .task.failed .sub{color:var(--red)}
+  .task.done{border-left:3px solid var(--green)}
+  .meter.busy span{width:30%;animation:slide 1.4s ease-in-out infinite alternate}
+  @keyframes slide{from{margin-left:0}to{margin-left:70%}}
+  @media(prefers-reduced-motion:reduce){.meter.busy span{animation:none;width:100%;opacity:.5}}
+  .snap{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);
+    font-family:var(--mono);font-size:12px}
+  .snap .info{flex:1;min-width:0;overflow-wrap:anywhere}
+  .snap .meta{color:var(--ink-dim);font-size:11px}
+  .check{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+  .check .mark{font-family:var(--mono);width:14px;flex:none}
+  .check.ok .mark{color:var(--green)} .check.warn .mark{color:var(--amber)} .check.block .mark{color:var(--red)}
+  .check .body{flex:1} .check button{margin-top:8px;display:block}
+  .hostgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+  .hostgrid .card{display:flex;flex-direction:column}
+  .hostgrid .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:12px}
+  .hostgrid .btns a{font-family:var(--mono);font-size:11px;color:var(--ink);text-decoration:none;
+    border:1px solid var(--line);background:var(--panel-2);border-radius:4px;padding:5px 10px}
+  .card.down{border-left:3px solid var(--red)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+  .chips[hidden]{display:none}
+  .chips button[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+  .single .hostcol{display:none}
+  .stale td{opacity:.5}
+  .tablewrap{overflow-x:auto}
+  .codes{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-family:var(--mono);margin:0 0 14px}
+  #tfa svg{display:block;background:#fff;border-radius:4px;margin:0 auto 12px;width:180px;height:180px}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;background:var(--panel);
+    border-left:1px solid var(--line);z-index:40;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(0,0,0,.45)}
+  .drawer[hidden]{display:none}
+  .ai-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);font-family:var(--mono)}
+  .ai-head #ai-model{font-size:11px;color:var(--ink-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .ai-log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+  .ai-log .me{align-self:flex-end;background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:8px 12px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+  .ai-log .ans{overflow-wrap:anywhere} .ai-log .ans p{margin:0 0 8px} .ai-log .ans ul{margin:0 0 8px;padding-left:20px}
+  .ai-log code{font-family:var(--mono);font-size:12px;background:var(--bg);padding:1px 4px;border-radius:3px}
+  .ai-log pre{font-family:var(--mono);font-size:12px;background:var(--bg);padding:10px;border-radius:4px;overflow-x:auto;margin:0 0 8px}
+  .ai-log .did{font-family:var(--mono);font-size:11px;color:var(--ink-dim)}
+  .ai-log .bad{color:var(--red);font-size:13px}
+  .fix{border:1px solid var(--amber-dim);border-radius:6px;padding:12px 14px}
+  .fix.done{border-color:#1c3a29} .fix.failed{border-color:var(--red)} .fix.declined{border-color:var(--line)}
+  .fix .why{color:var(--ink-dim);font-size:13px;margin:6px 0 0} .fix .btns{display:flex;gap:8px;margin-top:12px}
+  .fix .res{font-family:var(--mono);font-size:12px;margin-top:8px;color:var(--ink-dim);overflow-wrap:anywhere}
+  .ai-form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+  .ai-form textarea{flex:1;resize:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--ink);font-family:var(--sans);font-size:14px;padding:8px 10px}
+  .ai-form textarea:focus{outline:none;border-color:var(--amber-dim)}
+  @media(min-width:1500px){body.ai .wrap{margin-right:460px}}
+  .chk{width:16px;height:16px;accent-color:var(--amber);cursor:pointer;vertical-align:middle}
+  .opt{display:flex;gap:10px;padding:7px 0;font-size:13px;cursor:pointer}
+  .opt .sub{color:var(--ink-dim);font-size:12px}
+  .banner{border-left:3px solid var(--amber);margin-bottom:10px}
+  .banner .btns{display:flex;gap:8px}
+  .badge{font-size:10px;color:var(--amber);border:1px solid #3a2f15;border-radius:3px;padding:1px 6px;margin-left:8px}
   footer{color:var(--ink-faint);font-family:var(--mono);font-size:11px;
     text-align:center;padding:30px 0 40px}
 </style>
@@ -135,27 +192,38 @@
     <div class="logo"><b>Free</b>HV<span class="v">// console</span></div>
     <div class="spacer"></div>
     <div id="mode" class="mode">…</div>
-    <button class="acct-btn" onclick="openPwModal()" title="Change password">⚙</button>
+    <button class="acct-btn" id="ai-open" onclick="openAI()" style="color:var(--amber)">Assistant</button>
+    <button class="acct-btn" onclick="openPwModal()" title="Password and two-factor login">⚙</button>
     <button class="acct-btn" onclick="logout()" title="Sign out">⏻</button>
   </div>
 </header>
 
 <div class="wrap">
   <div class="stats" id="stats"></div>
+  <div id="maint" aria-live="polite"></div>
+  <div id="tasks" aria-live="polite"></div>
+
+  <div class="bar">
+    <h2>Hosts</h2>
+    <div class="spacer"></div>
+    <button class="btn-sm" onclick="openHost()">+ Pair host</button>
+  </div>
+  <div id="hosts" class="hostgrid"></div>
 
   <div class="bar">
     <h2>Virtual Machines</h2>
     <div class="spacer"></div>
     <button class="btn-primary" onclick="openModal()">+ New VM</button>
   </div>
+  <div class="chips" id="chips" role="group" aria-label="Show host" hidden></div>
 
-  <table>
+  <div class="tablewrap"><table id="vmtable">
     <thead><tr>
-      <th>Name</th><th>State</th><th>vCPU</th><th>Memory</th><th>Disk</th>
+      <th>Name</th><th class="hostcol">Host</th><th>State</th><th>vCPU</th><th>Memory</th><th>Disk</th><th>Auto-start</th>
       <th class="actions">Actions</th>
     </tr></thead>
-    <tbody id="vms"><tr><td colspan="6" class="empty">loading…</td></tr></tbody>
-  </table>
+    <tbody id="vms"><tr><td colspan="8" class="empty">loading…</td></tr></tbody>
+  </table></div>
 
   <div class="panels">
     <div class="panel">
@@ -163,7 +231,7 @@
       <div id="pools" class="cards"></div>
     </div>
     <div class="panel">
-      <div class="bar"><h2>Networks</h2></div>
+      <div class="bar"><h2>Networks</h2><div class="spacer"></div><button class="btn-sm" id="lan-btn" onclick="addLan()" hidden>+ LAN network</button></div>
       <div id="nets" class="cards"></div>
     </div>
   </div>
@@ -175,7 +243,7 @@
   </div>
   <div id="isolist" class="cards"></div>
 
-  <div class="bar" style="margin-top:30px"><h2>System</h2></div>
+  <div class="bar" style="margin-top:30px"><h2>System <span id="sys-host"></span></h2></div>
   <div id="updatecard" class="cards"></div>
 
   <footer>FreeHV · open-source KVM management</footer>
@@ -184,6 +252,7 @@
 <div class="overlay" id="overlay">
   <div class="modal">
     <h3>Create <b>VM</b></h3>
+    <div class="field" id="f-host-row"><label for="f-host">Host</label><select id="f-host" onchange="populateModalOptions()"></select></div>
     <div class="field"><label>Name</label><input id="f-name" placeholder="ubuntu-server"></div>
     <div class="row2">
       <div class="field"><label>Memory (MB)</label><input id="f-mem" type="number" value="2048"></div>
@@ -197,6 +266,10 @@
       <div class="field"><label>Storage pool</label><select id="f-pool"></select></div>
       <div class="field"><label>Network</label><select id="f-net"></select></div>
     </div>
+    <div class="field"><label>CPU type</label><select id="f-cpumode">
+      <option value="host">Host — fastest; moves between similar CPUs</option>
+      <option value="compatible">Compatible — moves between older and newer CPUs</option>
+    </select></div>
     <div class="modal-actions">
       <button onclick="closeModal()">Cancel</button>
       <button class="btn-primary" id="create-btn" onclick="createVM()">Create</button>
@@ -206,6 +279,7 @@
 
 <div class="overlay" id="pw-overlay">
   <div class="modal">
+    <p id="pw-scope" hidden>These settings are for this host only. Set them on each host: the cluster is as safe as its weakest login.</p>
     <h3>Change <b>password</b></h3>
     <div class="field"><label>Current password</label><input id="pw-cur" type="password"></div>
     <div class="field"><label>New password (min 8 chars)</label><input id="pw-new" type="password"></div>
@@ -214,12 +288,16 @@
       <button onclick="closePwModal()">Cancel</button>
       <button class="btn-primary" id="pw-btn" onclick="changePassword()">Update</button>
     </div>
+    <div style="border-top:1px solid var(--line);margin:22px 0 18px"></div>
+    <h3>Two-factor <b>login</b></h3>
+    <div id="tfa"></div>
   </div>
 </div>
 
 <div class="overlay" id="iso-overlay">
   <div class="modal">
     <h3>Add <b>ISO</b></h3>
+    <div class="field" id="iso-host-row"><label for="iso-host">Host</label><select id="iso-host" onchange="isoHostChanged()"></select></div>
     <div class="field">
       <label>Download from URL (server fetches it)</label>
       <input id="iso-url" placeholder="https://.../something.iso">
@@ -229,6 +307,8 @@
       <button class="btn-primary" id="iso-url-btn" onclick="fetchIso()">Download</button>
     </div>
     <div style="border-top:1px solid var(--line);margin:18px 0"></div>
+    <p id="iso-far" hidden></p>
+    <div id="iso-up">
     <div class="field">
       <label>Or upload from this computer</label>
       <input id="iso-file" type="file" accept=".iso">
@@ -236,12 +316,85 @@
     <div class="modal-actions" style="margin-top:10px">
       <button class="btn-primary" id="iso-up-btn" onclick="uploadIso()">Upload</button>
     </div>
+    </div>
     <div class="sub" id="iso-progress" style="margin-top:12px;color:var(--ink-dim)"></div>
   </div>
 </div>
 
+<div class="overlay" id="snap-overlay">
+  <div class="modal wide">
+    <h3>Snapshots <b id="snap-vm"></b></h3>
+    <div class="row2">
+      <div class="field"><label for="snap-name">Name</label><input id="snap-name" maxlength="63"></div>
+      <div class="field"><label for="snap-desc">Note (optional)</label><input id="snap-desc" maxlength="500" placeholder="before upgrade"></div>
+    </div>
+    <p id="snap-hint"></p>
+    <div class="modal-actions" style="margin:0 0 18px"><button class="btn-primary" id="snap-btn" onclick="takeSnap()">Take snapshot</button></div>
+    <div id="snap-list"></div>
+    <div class="modal-actions"><button onclick="closeOverlay('snap')">Close</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="mig-overlay">
+  <div class="modal wide">
+    <h3>Migrate <b id="mig-vm"></b></h3>
+    <div class="field"><label for="mig-host">Destination</label><select id="mig-host" onchange="planMigration()"></select></div>
+    <p id="mig-mode"></p>
+    <div id="mig-checks"></div>
+    <div class="modal-actions">
+      <button onclick="closeOverlay('mig')">Cancel</button>
+      <button class="btn-primary" id="mig-btn" onclick="startMigration()" disabled>Migrate</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="maint-overlay">
+  <div class="modal wide">
+    <h3>Maintenance <b>mode</b></h3>
+    <p>Moves every running VM to another host so you can work on <b id="maint-name"></b>. VMs that are off stay here.</p>
+    <div class="field"><label for="maint-host">Move VMs to</label><select id="maint-host" onchange="planMaint()"></select></div>
+    <p id="maint-status"></p>
+    <div id="maint-vms"></div>
+    <label class="opt" id="maint-shut-row" hidden><input type="checkbox" class="chk" id="maint-shut" onchange="maintReady()"><span>Shut down the VMs that can't move<br><span class="sub">They start again when maintenance ends.</span></span></label>
+    <label class="opt"><input type="checkbox" class="chk" id="maint-update" checked onchange="maintReady()"><span>Update OS packages</span></label>
+    <label class="opt"><input type="checkbox" class="chk" id="maint-reboot" checked onchange="maintReady()"><span>Reboot</span></label>
+    <p id="maint-after" style="margin-top:8px"></p>
+    <div class="modal-actions">
+      <button onclick="closeOverlay('maint')">Cancel</button>
+      <button class="btn-primary" id="maint-btn" onclick="startMaint()" disabled>Start</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="host-overlay">
+  <div class="modal">
+    <h3>Pair <b>host</b></h3>
+    <p>Pairing lets you manage both hosts from either console and move VMs between them. Anyone who can sign in to one can then control the VMs on both.</p>
+    <div class="field"><label for="host-addr">Other host's address</label><input id="host-addr" placeholder="192.168.1.62"></div>
+    <div class="field"><label for="host-pw">Its FreeHV admin password (used once, not saved)</label><input id="host-pw" type="password" autocomplete="off"></div>
+    <div class="field"><label for="host-code">Its two-factor code, if it uses one</label><input id="host-code" autocomplete="off" inputmode="numeric"></div>
+    <div class="modal-actions">
+      <button onclick="closeOverlay('host')">Cancel</button>
+      <button class="btn-primary" id="host-btn" onclick="pairHost()">Pair</button>
+    </div>
+  </div>
+</div>
+
+<aside class="drawer" id="ai" aria-label="Assistant" hidden>
+  <div class="ai-head"><b>Assistant</b><span id="ai-model"></span><span class="spacer"></span>
+    <button class="btn-sm" id="ai-new" onclick="newChat()">New</button>
+    <button class="btn-sm" onclick="aiSettings()">Settings</button>
+    <button class="btn-sm" onclick="closeAI()" aria-label="Close assistant">✕</button></div>
+  <div class="ai-log" id="ai-log" aria-live="polite"></div>
+  <form class="ai-form" id="ai-form" onsubmit="sendAI(event)">
+    <textarea id="ai-text" rows="2" placeholder="What's wrong?" aria-label="Message"></textarea>
+    <button class="btn-primary" id="ai-send">Send</button>
+  </form>
+</aside>
+
 <div class="toast" id="toast"></div>
 
+<script src="/static/vendor/qrcode.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 
@@ -256,80 +409,125 @@ async function api(path, opts={}){
 function toast(msg, isErr=false){
   const t = $('#toast'); t.textContent = msg;
   t.className = 'toast show' + (isErr?' err':'');
-  setTimeout(()=>t.className='toast'+(isErr?' err':''), 2600);
+  clearTimeout(toast.t);
+  toast.t = setTimeout(()=>t.className='toast'+(isErr?' err':''), isErr ? 7000 : 2600);
 }
+
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function fmtMem(mb){ return mb>=1024 ? (mb/1024).toFixed(mb%1024?1:0)+' GB' : mb+' MB'; }
 
-async function refresh(){
+// --- cluster state ----------------------------------------------------------
+// HOSTS[0] is the host serving this page (id ''). Everything else hangs off a
+// host, because two hosts can have VMs with the same name.
+let HOSTS = [], FOCUS = null, timer = null, failed = false;
+const hostById = id => HOSTS.find(h=>h.id===id) || {};
+const shown = () => HOSTS.filter(h=>FOCUS===null || h.id===FOCUS);
+const many = () => HOSTS.length > 1;
+const usable = () => HOSTS.filter(h=>h.online);
+const findVM = (hid, name) => (hostById(hid).vms||[]).find(v=>v.name===name) || {};
+const vmPath = name => `/vms/${encodeURIComponent(name)}`;
+
+// Call the API of any host; other hosts are reached through this one.
+function hapi(hid, path, opts){ return api((hid ? `/api/peer/${encodeURIComponent(hid)}` : '/api') + path, opts); }
+const post = body => ({method:'POST', body:JSON.stringify(body||{})});
+const DEL = {method:'DELETE'};
+
+let polling = null;
+function refresh(){ return polling ||= poll().finally(()=>{ polling = null; }); }
+async function poll(){
+  clearTimeout(timer);
+  const before = HOSTS.flatMap(h=>(h.jobs||[]).filter(j=>j.status==='running').map(j=>j.id));
   try{
-    const host = await api('/api/host');
-    const m = $('#mode');
-    m.textContent = host.mode==='kvm' ? '● KVM live' : '● mock mode';
-    m.className = 'mode ' + host.mode;
-    $('#stats').innerHTML = `
-      <div class="stat"><div class="k">Hypervisor</div><div class="val" style="font-size:13px">${host.hypervisor}</div></div>
-      <div class="stat"><div class="k">Host CPUs</div><div class="val">${host.cpus}</div></div>
-      <div class="stat"><div class="k">Memory free</div><div class="val">${(host.memory_free_mb/1024).toFixed(1)}<small> / ${(host.memory_mb/1024).toFixed(0)} GB</small></div></div>
-      <div class="stat"><div class="k">VMs defined</div><div class="val">${host.vm_count}</div></div>`;
-
-    const vms = await api('/api/vms');
-    const tb = $('#vms');
-    if(!vms.length){ tb.innerHTML = '<tr><td colspan="6" class="empty">no virtual machines — create one to begin</td></tr>'; return; }
-    tb.innerHTML = vms.map(v=>{
-      const run = v.state==='running';
-      return `<tr class="${v.state}">
-        <td class="name">${v.name}</td>
-        <td class="state"><span class="dot"></span>${v.state}</td>
-        <td>${v.vcpus}</td>
-        <td>${fmtMem(v.memory_mb)}</td>
-        <td>${v.disk_gb? v.disk_gb+' GB':'—'}</td>
-        <td class="actions">
-          ${v.has_cdrom ? `<button class="btn-sm" onclick="ejectIso('${v.name}')" title="Detach install media and boot from disk">⏏ Eject ISO</button>` : ''}
-          ${run
-            ? `<button class="btn-sm btn-blue" onclick="window.open('/console/${v.name}','_blank')">Console</button>
-               <button class="btn-sm" onclick="act('${v.name}','shutdown')">Shutdown</button>
-               <button class="btn-sm btn-red" onclick="act('${v.name}','force-off')">Force off</button>`
-            : `<button class="btn-sm btn-green" onclick="act('${v.name}','start')">Start</button>
-               <button class="btn-sm btn-red" onclick="del('${v.name}')">Delete</button>`}
-        </td></tr>`;
-    }).join('');
-
-    // storage pools
-    const pools = await api('/api/pools');
-    $('#pools').innerHTML = pools.length ? pools.map(p=>{
-      const used = Math.max(0, p.capacity_gb - p.available_gb);
-      const pct = p.capacity_gb ? Math.min(100, 100*used/p.capacity_gb) : 0;
-      return `<div class="card">
-        <div class="head"><span>${p.name}</span><span class="tag ${p.active?'on':'off'}">${p.active?'active':'inactive'}</span></div>
-        <div class="sub">${p.path}</div>
-        ${p.capacity_gb?`<div class="meter"><span style="width:${pct.toFixed(1)}%"></span></div>
-        <div class="sub">${used.toFixed(1)} / ${p.capacity_gb} GB used</div>`:''}
-      </div>`;
-    }).join('') : '<div class="empty">no storage pools</div>';
-
-    // networks
-    const nets = await api('/api/networks');
-    $('#nets').innerHTML = nets.length ? nets.map(n=>`
-      <div class="card">
-        <div class="head"><span>${n.name}</span><span class="tag ${n.active?'on':'off'}">${n.active?'active':'inactive'}</span></div>
-        <div class="sub">${n.forward||'isolated'}${n.bridge?' · '+n.bridge:''}</div>
-      </div>`).join('') : '<div class="empty">no networks</div>';
-
-    // install media (ISOs)
-    const isos = await api('/api/isos');
-    $('#isolist').innerHTML = isos.length ? isos.map(i=>`
-      <div class="card">
-        <div class="head"><span>${i.name}</span>
-          <button class="btn-sm btn-red" onclick="delIso('${i.name.replace(/'/g,"\\'")}')">Delete</button>
-        </div>
-        <div class="sub">${i.size_gb} GB · ${i.pool}</div>
-      </div>`).join('') : '<div class="empty">no ISOs yet — click “+ Add ISO” to upload or download install media</div>';
-
-    // system / update status
-    refreshUpdateCard();
-  }catch(e){ toast(e.message, true); }
+    HOSTS = (await api('/api/overview')).hosts;
+    if(FOCUS!==null && !HOSTS.some(h=>h.id===FOCUS)) FOCUS = null;
+    failed = false;
+    draw();
+    const all = HOSTS.flatMap(h=>h.jobs||[]);
+    if(all.some(j=>before.includes(j.id) && j.status!=='running') && $('#snap-overlay').classList.contains('show')) drawSnaps();
+  }catch(e){
+    if(!failed) toast(`lost contact with this host: ${e.message}`, true);
+    failed = true;
+    const m = $('#mode'); m.textContent = '○ disconnected'; m.className = 'mode mock';
+  }
+  const busy = HOSTS.some(h=>(h.jobs||[]).some(j=>j.status==='running'));
+  timer = setTimeout(refresh, busy ? 1000 : 5000);
 }
+
+function draw(){
+  const me = HOSTS[0], up = usable();
+  const m = $('#mode'), kvm = me.host?.mode==='kvm';
+  m.textContent = !me.online ? '● libvirt down' : kvm ? '● KVM live' : '● mock mode';
+  m.className = 'mode ' + (me.online && kvm ? 'kvm' : 'mock');
+  const sum = f => up.reduce((t,h)=>t+f(h), 0);
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="k">Hosts online</div><div class="val">${up.length}<small> / ${HOSTS.length}</small></div></div>
+    <div class="stat"><div class="k">CPUs</div><div class="val">${sum(h=>h.host.cpus)}</div></div>
+    <div class="stat"><div class="k">Memory free</div><div class="val">${(sum(h=>h.host.memory_free_mb)/1024).toFixed(1)}<small> / ${(sum(h=>h.host.memory_mb)/1024).toFixed(0)} GB</small></div></div>
+    <div class="stat"><div class="k">VMs running</div><div class="val">${sum(h=>h.vms.filter(v=>v.state==='running').length)}<small> / ${sum(h=>h.vms.length)}</small></div></div>`;
+  $('#chips').hidden = !many();
+  $('#chips').innerHTML = [[null,'All hosts'], ...HOSTS.map(h=>[h.id,h.name])].map(([id,n])=>
+    `<button class="btn-sm" data-act="focus" data-host="${id===null?'*':esc(id)}" aria-pressed="${FOCUS===id}">${esc(n)}</button>`).join('');
+  $('#vmtable').className = many() ? '' : 'single';
+  $('#sys-host').textContent = many() ? `· ${me.name}` : '';
+  drawHosts(); drawMaint(); drawTasks(); drawVMs(); drawPanels();
+}
+
+function drawVMs(){
+  const rows = shown().flatMap(h=>(h.vms||[]).map(v=>({v,h})))
+    .sort((a,b)=>a.v.name.localeCompare(b.v.name) || a.h.name.localeCompare(b.h.name));
+  $('#vms').innerHTML = !rows.length ? '<tr><td colspan="8" class="empty">no virtual machines — create one to begin</td></tr>' : rows.map(({v,h})=>{
+    const run = v.state==='running', off = !h.online;
+    const busy = (h.jobs||[]).some(j=>j.vm===v.name && j.status==='running');
+    const b = (act, label, cls='', title='') => `<button class="btn-sm ${cls}" data-act="${act}" data-host="${esc(h.id)}" data-vm="${esc(v.name)}" ${off?'disabled':''} ${title?`title="${title}"`:''}>${label}</button>`;
+    return `<tr class="${esc(v.state)} ${off?'stale':''}">
+      <td class="name">${esc(v.name)}${busy?'<span class="badge">busy</span>':''}</td>
+      <td class="hostcol">${esc(h.name)}</td>
+      <td class="state"><span class="dot"></span>${off?'unknown':esc(v.state)}</td>
+      <td>${v.vcpus}</td>
+      <td>${fmtMem(v.memory_mb)}</td>
+      <td>${v.disk_gb? v.disk_gb+' GB':'—'}</td>
+      <td><input type="checkbox" class="chk" data-auto="${esc(v.name)}" data-host="${esc(h.id)}" ${v.autostart?'checked':''} ${off?'disabled':''} aria-label="Start ${esc(v.name)} when the host boots" title="Start when the host boots"></td>
+      <td class="actions">
+        ${v.has_cdrom ? b('eject','⏏ Eject ISO','','Detach install media and boot from disk') : ''}
+        ${run ? b('console','Console','btn-blue')+b('shutdown','Shutdown')+b('force-off','Force off','btn-red')
+              : b('start','Start','btn-green')+b('delete','Delete','btn-red')}
+        ${b('snap','Snapshots'+(v.snapshots?` (${v.snapshots})`:''))}
+        ${b('mig','Migrate')}
+      </td></tr>`;
+  }).join('');
+}
+
+function drawPanels(){
+  const hs = shown().filter(h=>h.online);
+  const where = h => many() ? ` · ${esc(h.name)}` : '';
+  const list = (key, f, none) => hs.flatMap(h=>h[key].map(x=>f(x,h))).join('') || `<div class="empty">${none}</div>`;
+  $('#pools').innerHTML = list('pools', (p,h)=>{
+    const used = Math.max(0, p.capacity_gb - p.available_gb);
+    const pct = p.capacity_gb ? Math.min(100, 100*used/p.capacity_gb) : 0;
+    return `<div class="card">
+      <div class="head"><span>${esc(p.name)}</span><span class="tag ${p.active?'on':'off'}">${p.active?'active':'inactive'}</span></div>
+      <div class="sub">${esc(p.path)}${where(h)}</div>
+      ${p.capacity_gb?`<div class="meter"><span style="width:${pct.toFixed(1)}%"></span></div>
+      <div class="sub">${used.toFixed(1)} / ${p.capacity_gb} GB used</div>`:''}
+    </div>`; }, 'no storage pools');
+  $('#nets').innerHTML = list('networks', (n,h)=>`
+    <div class="card">
+      <div class="head"><span>${esc(n.name)}</span><span class="tag ${n.active?'on':'off'}">${n.active?'active':'inactive'}</span></div>
+      <div class="sub">${esc(n.forward||'isolated')}${n.bridge?' · '+esc(n.bridge):''}${where(h)}</div>
+    </div>`, 'no networks');
+  $('#lan-btn').hidden = !lanMissing().length;
+  $('#isolist').innerHTML = list('isos', (i,h)=>`
+    <div class="card">
+      <div class="head"><span>${esc(i.name)}</span>
+        <button class="btn-sm btn-red" data-act="delIso" data-host="${esc(h.id)}" data-iso="${esc(i.name)}">Delete</button></div>
+      <div class="sub">${i.size_gb} GB · ${esc(i.pool)}${where(h)}</div>
+    </div>`, 'no ISOs yet — click “+ Add ISO” to upload or download install media');
+}
+const lanMissing = () => shown().filter(h=>h.online && !h.networks.some(n=>n.name==='lan'));
+
+const hostOptions = (hs, pick) => hs.map(h=>`<option value="${esc(h.id)}" ${h.id===pick?'selected':''}>${esc(h.name)}</option>`).join('');
+const defaultHost = () => (FOCUS!==null && hostById(FOCUS).online) ? FOCUS : (usable()[0]||{}).id;
 
 async function refreshUpdateCard(){
   try{
@@ -372,24 +570,25 @@ async function systemUpdate(){
   }catch(e){ toast(e.message, true); }
 }
 
-async function delIso(name){
-  if(!confirm(`Delete ISO "${name}"?`)) return;
-  try{ await api('/api/isos/'+encodeURIComponent(name), {method:'DELETE'}); toast('ISO deleted'); refresh(); }
-  catch(e){ toast(e.message, true); }
+function openIsoModal(){
+  $('#iso-host').innerHTML = hostOptions(usable(), defaultHost());
+  $('#iso-host-row').hidden = !many();
+  isoHostChanged();
+  $('#iso-overlay').classList.add('show'); $('#iso-progress').textContent='';
 }
-
-function openIsoModal(){ $('#iso-overlay').classList.add('show'); $('#iso-progress').textContent=''; }
+function isoHostChanged(){
+  const h = hostById($('#iso-host').value);
+  $('#iso-up').hidden = !h.local; $('#iso-far').hidden = !!h.local;
+  $('#iso-far').textContent = h.local ? '' : `To upload a file from this computer to ${h.name}, open its own console.`;
+}
 function closeIsoModal(){ $('#iso-overlay').classList.remove('show'); $('#iso-url').value=''; $('#iso-file').value=''; }
 
 async function fetchIso(){
   const url = $('#iso-url').value.trim();
   if(!url){ toast('enter a URL', true); return; }
   const btn=$('#iso-url-btn'); btn.disabled=true;
-  $('#iso-progress').textContent='downloading on the server — this can take a while for large ISOs…';
-  try{
-    const r = await api('/api/isos/fetch', {method:'POST', body:JSON.stringify({url})});
-    toast(`downloaded ${r.filename}`); closeIsoModal(); refresh();
-  }catch(e){ toast(e.message, true); $('#iso-progress').textContent=''; }
+  try{ await startJob($('#iso-host').value, '/isos/fetch', post({url})); closeIsoModal(); scrollTo({top:0}); }
+  catch(e){ toast(e.message, true); }
   finally{ btn.disabled=false; }
 }
 
@@ -417,40 +616,25 @@ function uploadIso(){
   xhr.send(fd);
 }
 
-async function act(name, action){
-  try{ await api(`/api/vms/${name}/${action}`, {method:'POST'}); toast(`${name}: ${action}`); refresh(); }
-  catch(e){ toast(e.message, true); }
-}
-async function ejectIso(name){
-  if(!confirm(`Eject install media from "${name}"?\n\nThe VM will boot from its disk on next restart. Do this after the OS is installed.`)) return;
-  try{ await api(`/api/vms/${name}/eject-iso`, {method:'POST'}); toast(`${name}: ISO ejected — boots from disk on next restart`); refresh(); }
-  catch(e){ toast(e.message, true); }
-}
-async function del(name){
-  if(!confirm(`Delete VM "${name}" and its disk? This cannot be undone.`)) return;
-  try{ await api(`/api/vms/${name}`, {method:'DELETE'}); toast(`${name}: deleted`); refresh(); }
-  catch(e){ toast(e.message, true); }
-}
-
-async function populateModalOptions(){
-  try{
-    const [isos, pools, nets] = await Promise.all([
-      api('/api/isos'), api('/api/pools'), api('/api/networks')]);
-    $('#f-iso').innerHTML = '<option value="">— none (boot from disk) —</option>' +
-      isos.map(i=>`<option value="${i.path}">${i.name} (${i.size_gb} GB)</option>`).join('');
-    // Storage pools: exclude the ISO pool (disks shouldn't live there) and
-    // default-select the dedicated disks pool so VM disks never land in isos/.
-    const diskPools = pools.filter(p=>p.active && p.name !== 'freehv-isos');
-    $('#f-pool').innerHTML = (diskPools.length ? diskPools : pools.filter(p=>p.active))
-      .map(p=>`<option value="${p.name}" ${p.name==='freehv-disks'?'selected':''}>${p.name} — ${p.available_gb} GB free</option>`).join('')
-      || '<option value="">(no pools)</option>';
-    $('#f-net').innerHTML = nets.filter(n=>n.active)
-      .map(n=>`<option value="${n.name}">${n.name} (${n.forward||'isolated'})</option>`).join('')
-      || '<option value="">(no networks)</option>';
-  }catch(e){ toast(e.message, true); }
+function populateModalOptions(){
+  const {isos, pools, networks} = hostById($('#f-host').value);
+  $('#f-iso').innerHTML = '<option value="">— none (boot from disk) —</option>' +
+    isos.map(i=>`<option value="${esc(i.path)}">${esc(i.name)} (${i.size_gb} GB)</option>`).join('');
+  // Storage pools: exclude the ISO pool (disks shouldn't live there) and
+  // default-select the dedicated disks pool so VM disks never land in isos/.
+  const diskPools = pools.filter(p=>p.active && p.name !== 'freehv-isos');
+  $('#f-pool').innerHTML = (diskPools.length ? diskPools : pools.filter(p=>p.active))
+    .map(p=>`<option value="${esc(p.name)}" ${p.name==='freehv-disks'?'selected':''}>${esc(p.name)} — ${p.available_gb} GB free</option>`).join('')
+    || '<option value="">(no pools)</option>';
+  $('#f-net').innerHTML = networks.filter(n=>n.active)
+    .map(n=>`<option value="${esc(n.name)}">${esc(n.name)} (${esc(n.forward||'isolated')})</option>`).join('')
+    || '<option value="">(no networks)</option>';
 }
 
-async function openModal(){ await populateModalOptions(); $('#overlay').classList.add('show'); $('#f-name').focus(); }
+function openModal(){
+  if(!usable().length){ toast('no host is online', true); return; }
+  $('#f-host').innerHTML = hostOptions(usable(), defaultHost()); $('#f-host-row').hidden = !many();
+  populateModalOptions(); $('#overlay').classList.add('show'); $('#f-name').focus(); }
 function closeModal(){ $('#overlay').classList.remove('show'); }
 async function createVM(){
   const body = {
@@ -461,10 +645,11 @@ async function createVM(){
     iso_path: $('#f-iso').value || null,
     pool: $('#f-pool').value || null,
     network: $('#f-net').value || null,
+    cpu_mode: $('#f-cpumode').value,
   };
   const btn = $('#create-btn'); btn.disabled = true;
   try{
-    await api('/api/vms', {method:'POST', body:JSON.stringify(body)});
+    await hapi($('#f-host').value, '/vms', post(body));
     toast(`created ${body.name}`); closeModal();
     ['f-name','f-iso'].forEach(id=>$('#'+id).value='');
     refresh();
@@ -472,12 +657,444 @@ async function createVM(){
   finally{ btn.disabled = false; }
 }
 
+// --- tasks ---------------------------------------------------------------
+const dismissed = new Set();
+
+function drawTasks(){
+  // Running tasks, plus finished ones from this page's lifetime until dismissed.
+  const jobs = HOSTS.flatMap(h=>(h.online ? h.jobs||[] : []).map(j=>({...j, h})));
+  jobs.filter(j=>j.status==='running').forEach(j=>seen.add(j.id));
+  const show = jobs.filter(j=>seen.has(j.id) && !dismissed.has(j.id));
+  show.sort((a,b)=>(b.status==='running')-(a.status==='running') || a.elapsed-b.elapsed);
+  $('#tasks').innerHTML = show.slice(0,5).map(j=>{
+    const run = j.status==='running';
+    const pct = j.progress==null ? '' : `${Math.round(j.progress)}%`;
+    return `<div class="card task ${j.status}">
+      <div class="head"><span>${many()?`<span class="tag">${esc(j.h.name)}</span> `:''}${esc(j.title)} ${run?pct:'· '+j.status}</span>
+        ${run ? (j.cancellable?`<button class="btn-sm" data-act="cancel" data-host="${esc(j.h.id)}" data-id="${j.id}">Cancel</button>`:'')
+              : `<span>${j.status==='failed'?`<button class="btn-sm" data-act="diagnose" data-title="${esc(j.title)}" data-where="${esc(j.h.name)}" data-msg="${esc(j.message)}">Diagnose</button> `:''}<button class="btn-sm" data-act="dismiss" data-id="${j.id}">Dismiss</button></span>`}</div>
+      <div class="sub">${esc(j.message)}</div>
+      ${run?`<div class="meter ${j.progress==null?'busy':''}"><span ${j.progress==null?'':`style="width:${j.progress}%"`}></span></div>`:''}
+    </div>`;
+  }).join('');
+}
+const seen = new Set();
+
+async function startJob(hid, path, opts){
+  const j = await hapi(hid, path, opts);
+  seen.add(j.id);
+  if(polling) await polling;      // that one may predate the job
+  await refresh();
+}
+
+document.addEventListener('click', async e=>{
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const {act, host='', vm, id, snap, name} = b.dataset;
+  const simple = async (path, opts, msg) => { await hapi(host, path, opts); toast(msg); if(polling) await polling; refresh(); };
+  const on = many() ? ` on ${hostById(host).name}` : '';
+  try{
+    if(act==='focus'){ FOCUS = host==='*' ? null : host; draw(); }
+    else if(act==='console') window.open(`/console/${encodeURIComponent(vm)}${host?'?host='+encodeURIComponent(host):''}`, '_blank');
+    else if(['start','shutdown','force-off'].includes(act)) await simple(`${vmPath(vm)}/${act}`, post(), `${vm}: ${act}`);
+    else if(act==='delete'){
+      if(!confirm(`Delete VM "${vm}"${on} and its disk? This cannot be undone.`)) return;
+      await simple(vmPath(vm), DEL, `${vm}: deleted`);
+    }
+    else if(act==='eject'){
+      if(!confirm(`Eject install media from "${vm}"?\n\nThe VM boots from its disk from now on. Do this after the OS is installed.`)) return;
+      await simple(`${vmPath(vm)}/eject-iso`, post(), `${vm}: ISO ejected`);
+    }
+    else if(act==='delIso'){
+      if(!confirm(`Delete ISO "${b.dataset.iso}"${on}?`)) return;
+      await simple('/isos/'+encodeURIComponent(b.dataset.iso), DEL, 'ISO deleted');
+    }
+    else if(act==='snap') openSnaps(host, vm);
+    else if(act==='mig') openMigrate(host, vm);
+    else if(act==='cancel'){ b.disabled = true; await hapi(host, `/jobs/${id}/cancel`, post()); refresh(); }
+    else if(act==='dismiss'){ dismissed.add(id); drawTasks(); }
+    else if(act==='revert'){
+      if(!confirm(`Revert "${snapVM}" to "${snap}"?\n\nEverything since that snapshot is lost, unless you take another snapshot first.`)) return;
+      await startJob(snapHost, `${vmPath(snapVM)}/snapshots/${encodeURIComponent(snap)}/revert`, post());
+    }
+    else if(act==='snapdel'){
+      if(!confirm(`Delete snapshot "${snap}"?\n\nThe VM keeps its current state; you just can't go back to this point.`)) return;
+      await startJob(snapHost, `${vmPath(snapVM)}/snapshots/${encodeURIComponent(snap)}`, DEL);
+    }
+    else if(act==='fix') await applyFix(b.dataset.fix);
+    else if(act==='maint') openMaint(host);
+    else if(act==='maint-return') await startJob(host, '/maintenance/return', post());
+    else if(act==='maint-end'){
+      if(!confirm('End maintenance mode without bringing VMs back?\n\nVMs that were moved stay on the other host, and any that were shut down stay off.')) return;
+      await simple('/maintenance', DEL, 'maintenance mode ended');
+    }
+    else if(act==='unpair'){
+      if(!confirm(`Unpair "${name}"?\n\nIt will no longer be able to reach this host. Unpair on the other host too, to remove this host's access there.`)) return;
+      await api(`/api/cluster/peers/${id}`, DEL); refresh();
+    }
+    else if(act==='rename'){
+      const n = prompt('New name for this host (letters, numbers, dashes):', name);
+      if(!n || n===name) return;
+      await api('/api/host/hostname', post({name:n}));
+      toast(`host renamed to ${n}`); refresh();
+    }
+    else if(act==='diagnose'){ await openAI(); if(AI.configured) await ask(`This task failed on ${b.dataset.where}: ${b.dataset.title}\nError: ${b.dataset.msg}\nWhy, and how do I fix it?`, true); }
+    else if(act==='ai-ask') await ask(b.dataset.q, true);
+    else if(act==='ai-yes' || act==='ai-no'){ b.disabled = true; CHAT = await api(`/api/assistant/chats/${CHAT.id}/decide`, post({event:+id, approve:act==='ai-yes'})); drawAI(); followAI(); }
+    else if(act.startsWith('tfa-')) await tfaAction(act.slice(4), b);
+  }catch(err){ toast(err.message, true); }
+});
+
+document.addEventListener('change', async e=>{
+  const vm = e.target.dataset?.auto; if(vm===undefined) return;
+  const on = e.target.checked;
+  try{ await hapi(e.target.dataset.host, `${vmPath(vm)}/autostart`, post({on}));
+    toast(`${vm} ${on?'will start':"won't start"} when the host boots`); }
+  catch(err){ e.target.checked = !on; toast(err.message, true); }
+});
+
+// --- maintenance mode --------------------------------------------------------
+let maintPlan = null, maintSeq = 0, maintOn = '';
+function openMaint(hid){
+  maintOn = hid; $('#maint-name').textContent = hostById(hid).name;
+  $('#maint-host').innerHTML = destOptions(hid);
+  $('#maint-overlay').classList.add('show');
+  planMaint();
+}
+async function planMaint(){
+  const seq = ++maintSeq;
+  maintPlan = null; maintReady();
+  $('#maint-vms').innerHTML = ''; $('#maint-shut-row').hidden = true; $('#maint-shut').checked = false;
+  $('#maint-status').textContent = 'Checking running VMs…';
+  try{
+    const p = await hapi(maintOn, '/maintenance/plan/'+encodeURIComponent($('#maint-host').value));
+    if(seq!==maintSeq) return;
+    maintPlan = p;
+    const bad = p.vms.filter(v=>!v.ok).length;
+    $('#maint-status').textContent = p.problem || (p.vms.length ? `${p.vms.length-bad} of ${p.vms.length} running VMs can move.` : 'No VMs are running here.');
+    $('#maint-vms').innerHTML = p.vms.map(v=>`<div class="check ${v.ok?(v.warnings.length?'warn':'ok'):'block'}"><span class="mark">${v.ok?(v.warnings.length?'!':'✓'):'✕'}</span>
+      <div class="body">${esc(v.name)}${(v.ok?v.warnings:v.reasons).map(t=>`<div class="sub" style="color:var(--ink-dim);font-size:12px">${esc(t)}</div>`).join('')}</div></div>`).join('');
+    $('#maint-shut-row').hidden = !bad;
+  }catch(e){ if(seq===maintSeq) $('#maint-status').textContent = e.message; }
+  maintReady();
+}
+function maintReady(){
+  const bad = maintPlan && maintPlan.vms.some(v=>!v.ok);
+  $('#maint-btn').disabled = !maintPlan || !!maintPlan.problem || (bad && !$('#maint-shut').checked);
+  $('#maint-after').textContent = ($('#maint-update').checked || $('#maint-reboot').checked)
+    ? 'The VMs come back on their own when this finishes.'
+    : 'The host stays empty until you choose Bring VMs back. You can power it off meanwhile.';
+}
+async function startMaint(){
+  const btn = $('#maint-btn'); btn.disabled = true;
+  try{
+    await startJob(maintOn, '/maintenance', post({peer_id:$('#maint-host').value,
+      update:$('#maint-update').checked, reboot:$('#maint-reboot').checked, shutdown_blocked:$('#maint-shut').checked}));
+    closeOverlay('maint'); scrollTo({top:0});
+  }catch(e){ toast(e.message, true); maintReady(); }
+}
+function drawMaint(){
+  $('#maint').innerHTML = HOSTS.filter(h=>h.maintenance).map(h=>{
+    const m = h.maintenance;
+    const text = {evacuating:'Moving VMs off this host.', updating:'Updating OS packages.', rebooting:'Rebooting.',
+      returning:'Bringing VMs back.', holding:'No VMs are running here. Safe to work on or power off.', stopped:'Stopped and waiting for you. '+m.note}[m.phase] || m.phase;
+    const where = [m.moved.length?`On ${m.peer_name}: ${m.moved.join(', ')}.`:'', m.shut_down.length?`Shut down: ${m.shut_down.join(', ')}.`:''].join(' ');
+    const idle = h.online && (m.phase==='holding' || m.phase==='stopped');
+    return `<div class="card banner"><div class="head"><span>Maintenance mode${many()?` · ${esc(h.name)}`:''}</span>
+      ${idle?`<span class="btns"><button class="btn-sm btn-green" data-act="maint-return" data-host="${esc(h.id)}">Bring VMs back</button><button class="btn-sm" data-act="maint-end" data-host="${esc(h.id)}">End without moving</button></span>`:''}</div>
+      <div class="sub" style="color:var(--ink-dim)">${esc(text)} ${esc(where)}</div></div>`;
+  }).join('');
+}
+
+function closeOverlay(id){ $(`#${id}-overlay`).classList.remove('show'); if(id==='host') $('#host-pw').value = $('#host-code').value = ''; }
+
+// --- snapshots -------------------------------------------------------------
+let snapVM = null, snapHost = '';
+async function openSnaps(hid, vm){
+  snapVM = vm; snapHost = hid;
+  $('#snap-vm').textContent = vm;
+  const d = new Date(), p = n=>String(n).padStart(2,'0');
+  $('#snap-name').value = `snap-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  $('#snap-desc').value = '';
+  $('#snap-list').innerHTML = '';
+  $('#snap-overlay').classList.add('show');
+  await drawSnaps();
+}
+async function drawSnaps(){
+  const v = findVM(snapHost, snapVM);
+  $('#snap-hint').textContent = v.state==='running'
+    ? `Saves disk and memory. The VM freezes while its ${fmtMem(v.memory_mb)} of memory is written out.`
+    : 'The VM is off, so this saves its disk only.';
+  if(v.state==='running' && v.cpu_mode==='pinned')
+    $('#snap-hint').innerHTML = `This VM's CPU setting (from FreeHV v0.1) blocks snapshots while it's running. Update the setting, then shut the VM down and start it again. Or take the snapshot while it's off.
+      <button class="btn-sm" style="display:block;margin-top:8px" data-act="fix" data-fix="cpu-host">Update CPU setting</button>`;
+  try{
+    const list = (await hapi(snapHost, `${vmPath(snapVM)}/snapshots`)).reverse();
+    $('#snap-list').innerHTML = list.length ? list.map(s=>`
+      <div class="snap"><div class="info">${esc(s.name)}${s.current?'<span class="badge">current</span>':''}
+        <div class="meta">${new Date(s.created*1000).toLocaleString()} · ${s.with_memory?'disk + memory':'disk only'}${s.parent?' · after '+esc(s.parent):''}</div>
+        ${s.description?`<div class="meta">${esc(s.description)}</div>`:''}</div>
+        <button class="btn-sm" data-act="revert" data-snap="${esc(s.name)}">Revert</button>
+        <button class="btn-sm btn-red" data-act="snapdel" data-snap="${esc(s.name)}">Delete</button>
+      </div>`).join('') : '<div class="empty">no snapshots yet</div>';
+  }catch(e){ $('#snap-list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function takeSnap(){
+  const btn = $('#snap-btn'); btn.disabled = true;
+  try{
+    await startJob(snapHost, `${vmPath(snapVM)}/snapshots`,
+      post({name:$('#snap-name').value.trim(), description:$('#snap-desc').value}));
+    closeOverlay('snap');
+  }catch(e){ toast(e.message, true); }
+  finally{ btn.disabled = false; }
+}
+
+// --- migration ---------------------------------------------------------------
+let migVM = null, migHost = '', planSeq = 0;
+// Destinations as the VM's own host knows them: it does the sending.
+const destOptions = hid => (hostById(hid).peers||[]).map(p=>{
+  const seenAs = HOSTS.find(h=>h.name===p.name);
+  return `<option value="${esc(p.id)}">${esc(p.name)}${seenAs && seenAs.online===false?' — offline':''}</option>`; }).join('');
+function openMigrate(hid, vm){
+  if(!(hostById(hid).peers||[]).length){ toast('pair another FreeHV host first'); openHost(); return; }
+  migVM = vm; migHost = hid;
+  $('#mig-vm').textContent = vm;
+  $('#mig-host').innerHTML = destOptions(hid);
+  $('#mig-overlay').classList.add('show');
+  planMigration();
+}
+async function planMigration(){
+  const seq = ++planSeq;
+  $('#mig-btn').disabled = true;
+  $('#mig-mode').textContent = 'Checking both hosts…';
+  $('#mig-checks').innerHTML = '';
+  try{
+    const p = await hapi(migHost, `${vmPath(migVM)}/migrate/${$('#mig-host').value}`);
+    if(seq!==planSeq) return;      // destination changed meanwhile
+    $('#mig-mode').textContent = p.mode==='live'
+      ? 'Live move: the VM keeps running and pauses only for the final switchover.'
+      : 'The VM is off, so its disk is copied and its snapshots go with it. It stays off.';
+    const order = {block:0, warn:1, ok:2}, mark = {block:'✕', warn:'!', ok:'✓'};
+    const label = {'eject-iso':'Eject ISO', 'cpu-host':'Update CPU setting', 'cpu-compatible':'Use Compatible CPU'};
+    $('#mig-checks').innerHTML = p.checks.sort((a,b)=>order[a.level]-order[b.level]).map(c=>`
+      <div class="check ${c.level}"><span class="mark">${mark[c.level]}</span><div class="body">${esc(c.text)}
+        ${c.fix?`<button class="btn-sm" data-act="fix" data-fix="${c.fix}">${label[c.fix]}</button>`:''}</div></div>`).join('');
+    $('#mig-btn').disabled = !p.ok;
+  }catch(e){ if(seq===planSeq) $('#mig-mode').textContent = e.message; }
+}
+async function applyFix(fix){
+  const inMig = $('#mig-overlay').classList.contains('show');
+  const hid = inMig ? migHost : snapHost, url = vmPath(inMig ? migVM : snapVM);
+  if(fix==='eject-iso'){ await hapi(hid, `${url}/eject-iso`, post()); toast('ISO ejected'); }
+  else{
+    const r = await hapi(hid, `${url}/cpu`, post({mode:fix.slice(4)}));
+    toast(r.restart_required ? 'CPU setting saved — now shut the VM down and start it again' : 'CPU setting saved');
+  }
+  await refresh();
+  if(inMig) planMigration(); else drawSnaps();
+}
+async function startMigration(){
+  const btn = $('#mig-btn'); btn.disabled = true;
+  try{
+    await startJob(migHost, `${vmPath(migVM)}/migrate/${$('#mig-host').value}`, post());
+    closeOverlay('mig'); scrollTo({top:0});
+  }catch(e){ toast(e.message, true); btn.disabled = false; }
+}
+
+// --- hosts ---------------------------------------------------------------------
+function drawHosts(){
+  $('#hosts').innerHTML = HOSTS.map(h=>{
+    const st = h.online==null ? 'checking' : h.online ? 'online' : 'offline';
+    const run = (h.vms||[]).filter(v=>v.state==='running').length;
+    const older = h.version && HOSTS[0].version && h.version!==HOSTS[0].version;
+    return `<div class="card ${h.online===false?'down':''}"><div class="head"><span>${esc(h.name)}${h.local&&many()?'<span class="badge">this host</span>':''}</span>
+      <span>${h.maintenance?'<span class="tag" style="color:var(--amber)">maintenance</span> ':''}<span class="tag ${h.online?'on':'off'}">${st}</span></span></div>
+      <div class="sub">${[h.address, h.host && `${h.host.cpus} CPUs`, h.host && esc(h.host.hypervisor)].filter(Boolean).join(' · ')}</div>
+      ${h.online ? `<div class="meter"><span style="width:${(100*(1-h.host.memory_free_mb/h.host.memory_mb)).toFixed(1)}%"></span></div>
+        <div class="sub">${(h.host.memory_free_mb/1024).toFixed(1)} of ${(h.host.memory_mb/1024).toFixed(0)} GB memory free · ${run} of ${h.vms.length} VMs running</div>` : ''}
+      ${h.error?`<div class="sub" style="color:var(--red)">${esc(h.error)}</div>`:''}
+      ${older?`<div class="sub" style="color:var(--amber)">FreeHV ${esc(h.version)}; this host has ${esc(HOSTS[0].version)}. Update them to match.</div>`:''}
+      ${!many()?'<div class="sub">Pair a second FreeHV host to manage both from here and move VMs between them.</div>':''}
+      <div class="btns">
+        ${h.online && !h.maintenance && (h.peers||[]).length ? `<button class="btn-sm" data-act="maint" data-host="${esc(h.id)}">Maintenance mode</button>`:''}
+        ${h.local && !many() ? `<button class="btn-sm" data-act="rename" data-name="${esc(h.name)}">Rename</button>`:''}
+        ${!h.local && /^https?:\/\//.test(h.url) ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">Open its console</a>`:''}
+        ${!h.local ? `<button class="btn-sm btn-red" data-act="unpair" data-id="${esc(h.id)}" data-name="${esc(h.name)}">Unpair</button>`:''}
+      </div></div>`;
+  }).join('');
+}
+function openHost(){ $('#host-overlay').classList.add('show'); $('#host-addr').focus(); }
+async function pairHost(){
+  const btn = $('#host-btn'); btn.disabled = true; btn.textContent = 'Pairing…';
+  try{
+    const r = await api('/api/cluster/peers', {method:'POST',
+      body:JSON.stringify({address:$('#host-addr').value.trim(), password:$('#host-pw').value, code:$('#host-code').value.trim()})});
+    toast(`paired with ${r.name}`); closeOverlay('host'); refresh();
+  }catch(e){ toast(e.message, true); }
+  finally{ btn.disabled = false; btn.textContent = 'Pair'; }
+}
+async function addLan(){
+  const hs = lanMissing();
+  if(!confirm(`Create a "lan" network on ${hs.map(h=>h.name).join(', ')}?\n\nVMs on it get addresses from your router, like any other machine, and keep them when they move between hosts. A VM on it can't talk directly to the host it runs on.`)) return;
+  const bad = [];
+  for(const h of hs) try{ await hapi(h.id, '/networks/lan', post()); }catch(e){ bad.push(`${h.name}: ${e.message}`); }
+  bad.length ? toast(bad.join(' '), true) : toast('LAN network created');
+  refresh();
+}
+
+// --- assistant -----------------------------------------------------------------
+let AI = {}, CHAT = null, aiTimer = null;
+async function openAI(){
+  $('#ai').hidden = false; document.body.classList.add('ai');
+  AI = await api('/api/assistant/settings');
+  AI.configured ? (drawAI(), $('#ai-text').focus()) : aiSettings();
+}
+function closeAI(){ $('#ai').hidden = true; document.body.classList.remove('ai'); }
+function newChat(){ CHAT = null; clearTimeout(aiTimer); drawAI(); }
+
+function aiSettings(){
+  const local = AI.provider==='local';
+  $('#ai-form').hidden = true;
+  $('#ai-log').innerHTML = `
+    <p style="margin:0">The assistant reads your cluster's status, logs and, with Claude, VM screens to find problems. It can suggest fixes, but nothing changes until you approve it.</p>
+    <div class="field" style="margin:0"><label for="ai-prov">Model</label><select id="ai-prov" onchange="aiProv()">
+      <option value="claude">Claude</option><option value="local" ${local?'selected':''}>Local model on my network</option></select></div>
+    <div class="field" style="margin:0" id="ai-url-row"><label for="ai-url">Server address</label><input id="ai-url" placeholder="http://192.168.1.50:8080" value="${local?esc(AI.url):''}"></div>
+    <div class="field" style="margin:0"><label for="ai-key" id="ai-key-l"></label><input id="ai-key" type="password" autocomplete="off" placeholder="${AI.has_key?'saved — leave empty to keep':''}"></div>
+    <div class="field" style="margin:0"><label for="ai-mod" id="ai-mod-l"></label><input id="ai-mod" value="${AI.configured?esc(AI.model):''}"></div>
+    <p id="ai-note" style="margin:0;color:var(--ink-dim);font-size:13px"></p>
+    <div class="modal-actions" style="margin:0">${AI.configured?'<button onclick="aiOff()" class="btn-red">Turn off</button><button onclick="drawAI()">Cancel</button>':''}<button class="btn-primary" id="ai-save" onclick="aiSave()">Save</button></div>`;
+  aiProv();
+}
+function aiProv(){
+  const local = $('#ai-prov').value==='local';
+  $('#ai-url-row').hidden = !local;
+  $('#ai-key-l').textContent = local ? 'API key, if it needs one' : 'Claude API key';
+  $('#ai-mod-l').textContent = local ? 'Model name (empty = first one it lists)' : `Model name (empty = ${AI.default_model})`;
+  if((AI.provider==='local')!==local) $('#ai-mod').value = '';
+  $('#ai-note').textContent = local
+    ? 'Works with servers that offer an OpenAI-style API, such as Unsloth, llama.cpp, Ollama and LM Studio. Choose a model that supports tool calls. Nothing leaves your network.'
+    : 'Get a key at platform.claude.com. Usage is billed to it. Logs, VM names, IP addresses and VM screens the assistant looks at are sent to Anthropic. Passwords and keys found in logs are removed first; anything visible on a VM\'s screen is not.';
+}
+async function aiSave(){
+  const b = $('#ai-save'); b.disabled = true; b.textContent = 'Checking…';
+  try{
+    AI = await api('/api/assistant/settings', post({provider:$('#ai-prov').value, url:$('#ai-url').value, key:$('#ai-key').value, model:$('#ai-mod').value}));
+    CHAT = null; drawAI(); $('#ai-text').focus();
+  }catch(e){ toast(e.message, true); b.disabled = false; b.textContent = 'Save'; }
+}
+async function aiOff(){
+  if(!confirm('Turn off the assistant and delete the saved key?')) return;
+  AI = await api('/api/assistant/settings', DEL); CHAT = null; closeAI();
+}
+
+// Small, safe subset of Markdown. Everything is escaped first, and links and
+// images are left as text on purpose: the model has read untrusted logs.
+function md(t){
+  const line = s => esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  return t.split(/```\w*\n?/).map((part,i)=> i%2 ? `<pre>${esc(part)}</pre>` :
+    part.split(/\n{2,}/).filter(x=>x.trim()).map(p=>{
+      let out = '', list = false;
+      for(const l of p.split('\n')){
+        const m = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+        if(!!m !== list){ out += m ? '<ul>' : '</ul>'; list = !!m; }
+        out += m ? `<li>${line(m[1])}</li>` : line(l.replace(/^#+\s*/,''))+'<br>';
+      }
+      return list ? out+'</ul>' : `<p>${out}</p>`;
+    }).join('')).join('');
+}
+const FIX_STATE = {approved:'Starting…', running:'Working…', done:'✓ Done', failed:'✕ Failed', declined:'Declined. Nothing was changed.'};
+function drawAI(){
+  const log = $('#ai-log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  $('#ai-form').hidden = false;
+  $('#ai-model').textContent = AI.model + (CHAT?.tokens ? ` · ${(CHAT.tokens/1000).toFixed(0)}k tokens` : '');
+  const busy = CHAT && CHAT.status!=='idle';
+  $('#ai-send').textContent = busy ? 'Stop' : 'Send'; $('#ai-send').className = busy ? '' : 'btn-primary';
+  if(!CHAT){
+    const qs = ['Check everything and tell me if anything is wrong.', 'Why won\'t my VM start?', 'Is this cluster ready for maintenance?'];
+    log.innerHTML = `<p style="margin:0;color:var(--ink-dim)">Describe a problem, or start with one of these.</p>` +
+      qs.map(q=>`<button style="text-align:left" data-act="ai-ask" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+    return;
+  }
+  log.innerHTML = CHAT.events.map(e=>
+    e.kind==='user' ? `<div class="me">${esc(e.text)}</div>` :
+    e.kind==='assistant' ? `<div class="ans">${md(e.text)}</div>` :
+    e.kind==='look' ? `<div class="did">› ${esc(e.text)}</div>` :
+    e.kind==='error' ? `<div class="bad">${esc(e.text)}</div>` :
+    e.kind==='note' ? `<div class="did">${esc(e.text)}</div>` :
+    `<div class="fix ${e.state}"><b>${esc(e.title)}</b> on ${esc(e.host)}
+      ${e.reason?`<div class="why">Assistant's reason: ${esc(e.reason)}</div>`:''}
+      ${e.state==='waiting' ? `<div class="btns"><button class="btn-green" data-act="ai-yes" data-id="${e.id}">Approve</button><button data-act="ai-no" data-id="${e.id}">Decline</button></div>`
+        : `<div class="res">${FIX_STATE[e.state]}${e.result && e.result!=='OK'?' — '+esc(e.result):''}</div>`}</div>`
+  ).join('') + (CHAT.status==='working' ? '<div class="did">Thinking…</div>' : '');
+  if(end) log.scrollTop = log.scrollHeight;
+}
+async function ask(text, fresh){
+  if(!text.trim()) return;
+  if(CHAT && CHAT.status!=='idle'){ toast('the assistant is still working', true); return; }
+  CHAT = await api(CHAT && !fresh ? `/api/assistant/chats/${CHAT.id}/say` : '/api/assistant/chats', post({text}));
+  drawAI(); $('#ai-log').scrollTop = 1e9; followAI();
+}
+async function sendAI(e){
+  e.preventDefault();
+  try{
+    if(CHAT && CHAT.status!=='idle'){ await api(`/api/assistant/chats/${CHAT.id}/stop`, post()); return; }
+    const t = $('#ai-text').value; await ask(t); $('#ai-text').value = '';
+  }catch(err){ toast(err.message, true); }
+}
+$('#ai-text').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); if(!CHAT || CHAT.status==='idle') $('#ai-form').requestSubmit(); } });
+function followAI(){
+  clearTimeout(aiTimer);
+  if(!CHAT || CHAT.status==='idle'){ refresh(); return; }
+  aiTimer = setTimeout(async ()=>{
+    const id = CHAT?.id; if(!id) return;
+    try{
+      const c = await api(`/api/assistant/chats/${id}`);
+      if(CHAT?.id!==id) return;
+      const same = JSON.stringify(c)===JSON.stringify(CHAT);
+      CHAT = c; if(!same) drawAI();        // don't redraw a button mid-click
+    }catch(e){ if(CHAT?.id===id && /gone/.test(e.message)){ toast(e.message, true); newChat(); return; } }
+    followAI();
+  }, 1000);
+}
+
+// --- two-factor login --------------------------------------------------------
+async function drawTfa(){
+  const {enabled} = await api('/api/2fa');
+  $('#tfa').innerHTML = enabled
+    ? `<p>On. Signing in needs a code from your authenticator app.</p>
+       <div class="row2"><div class="field"><label for="tfa-pw">Password</label><input id="tfa-pw" type="password"></div>
+       <div class="field"><label for="tfa-code">Current code</label><input id="tfa-code" inputmode="numeric" autocomplete="one-time-code"></div></div>
+       <div class="modal-actions" style="margin-top:0"><button class="btn-red" data-act="tfa-off">Turn off</button></div>`
+    : `<p>Off. Turn it on to also require a code from an app like Google Authenticator, Microsoft Authenticator or 1Password.</p>
+       <div class="field"><label for="tfa-pw">Password</label><input id="tfa-pw" type="password"></div>
+       <div class="modal-actions" style="margin-top:0"><button class="btn-primary" data-act="tfa-setup">Set up</button></div>`;
+}
+async function tfaAction(what){
+  if(what==='setup'){
+    const r = await api('/api/2fa/setup', post({password:$('#tfa-pw').value}));
+    const q = qrcode(0, 'M'); q.addData(r.uri); q.make();
+    $('#tfa').innerHTML = `<p>Scan this with your authenticator app, then enter the code it shows.</p>
+      ${q.createSvgTag({cellSize:4, margin:12, scalable:true})}
+      <p style="overflow-wrap:anywhere;font-size:12px">Can't scan? Enter this key: <span style="font-family:var(--mono)">${esc(r.secret)}</span></p>
+      <div class="field"><label for="tfa-code">Code</label><input id="tfa-code" inputmode="numeric" autocomplete="one-time-code"></div>
+      <div class="modal-actions" style="margin-top:0"><button class="btn-primary" data-act="tfa-on">Turn on</button></div>`;
+    $('#tfa-code').focus();
+  }else if(what==='on'){
+    const r = await api('/api/2fa/enable', post({code:$('#tfa-code').value}));
+    $('#tfa').innerHTML = `<p>Two-factor login is on. Save these recovery codes somewhere other than your phone. Each works once if you lose the app. They won't be shown again.</p>
+      <div class="codes">${r.recovery.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`;
+  }else if(what==='off'){
+    await api('/api/2fa/disable', post({password:$('#tfa-pw').value, code:$('#tfa-code').value}));
+    toast('two-factor login is off'); drawTfa();
+  }
+}
+
 async function logout(){
   try{ await api('/api/logout', {method:'POST'}); }catch(e){}
   location.href = '/login';
 }
-function openPwModal(){ $('#pw-overlay').classList.add('show'); $('#pw-cur').focus(); }
-function closePwModal(){ $('#pw-overlay').classList.remove('show'); ['pw-cur','pw-new','pw-new2'].forEach(id=>$('#'+id).value=''); }
+function openPwModal(){ $('#pw-scope').hidden = !many(); drawTfa().catch(e=>toast(e.message, true)); $('#pw-overlay').classList.add('show'); $('#pw-cur').focus(); }
+function closePwModal(){ $('#pw-overlay').classList.remove('show'); $('#tfa').innerHTML = ''; ['pw-cur','pw-new','pw-new2'].forEach(id=>$('#'+id).value=''); }
 async function changePassword(){
   const cur=$('#pw-cur').value, n1=$('#pw-new').value, n2=$('#pw-new2').value;
   if(n1!==n2){ toast('new passwords do not match', true); return; }
@@ -493,10 +1110,12 @@ async function changePassword(){
 $('#overlay').addEventListener('click', e=>{ if(e.target.id==='overlay') closeModal(); });
 $('#pw-overlay').addEventListener('click', e=>{ if(e.target.id==='pw-overlay') closePwModal(); });
 $('#iso-overlay').addEventListener('click', e=>{ if(e.target.id==='iso-overlay') closeIsoModal(); });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeModal(); closePwModal(); closeIsoModal(); } });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeModal(); closePwModal(); closeIsoModal(); ['snap','mig','host','maint'].forEach(closeOverlay); } });
+['snap','mig','host','maint'].forEach(id=>$(`#${id}-overlay`).addEventListener('click', e=>{ if(e.target.id===`${id}-overlay`) closeOverlay(id); }));
 
 refresh();
-setInterval(refresh, 5000);
+refreshUpdateCard();
+setInterval(refreshUpdateCard, 60000);
 </script>
 </body>
 </html>
